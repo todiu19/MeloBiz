@@ -3,9 +3,11 @@ export interface MusicTrack {
   title: string;
   artist: string;
   duration: string;
+  durationSeconds?: number;
   genre: string;
   mood: string;
   cover: string;
+  audioUrl?: string | null;
 }
 
 export interface MusicPlaylist {

@@ -12,20 +12,23 @@ export async function requireAuth(
   if (typeof token !== "string") {
     response.status(401).json({
       success: false,
+      code: "TOKEN_MISSING",
       message: "Bạn chưa đăng nhập.",
     });
     return;
   }
 
-  const user = await verifySessionToken(token);
-  if (!user) {
+  const verification = await verifySessionToken(token);
+  if (!verification.ok) {
     response.status(401).json({
       success: false,
+      code: verification.reason === "expired" ? "TOKEN_EXPIRED" : "TOKEN_INVALID",
       message: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.",
     });
     return;
   }
 
-  request.authUser = user;
+  request.authUser = verification.user;
+  request.authSessionId = verification.sessionId;
   next();
 }

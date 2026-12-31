@@ -81,7 +81,7 @@ export default async function IndustryIndexPage() {
       <section className="compact-cta">
         <div className="container compact-cta-inner">
           <div><span className="page-kicker">CHƯA THẤY LOẠI HÌNH CỦA BẠN?</span><h2>Để MeloBiz lên gu nhạc riêng.</h2></div>
-          <a className="button button-light" href="mailto:hello@melobiz.vn">Nhận tư vấn <span>→</span></a>
+          <a className="button button-light" href="/lien-he">Nhận tư vấn <span>→</span></a>
         </div>
       </section>
 

@@ -9,7 +9,7 @@ const { Pool } = pg;
 
 if (!config.databaseUrl) {
   throw new Error(
-    "DATABASE_URL chưa được cấu hình. Hãy cập nhật backend/.env trước khi chạy.",
+    "DATABASE_URL chưa được cấu hình. Kiểm tra Docker Compose hoặc backend/.env.local.",
   );
 }
 

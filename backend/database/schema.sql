@@ -451,6 +451,13 @@ CREATE INDEX youtube_channels_business_status
 -- Kho nhạc và playlist
 -- ---------------------------------------------------------------------------
 
+CREATE TABLE IF NOT EXISTS catalog_staff (
+  email TEXT PRIMARY KEY CHECK (email = lower(btrim(email))),
+  role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer')),
+  granted_by UUID REFERENCES app_users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE artists (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
@@ -497,6 +504,14 @@ CREATE UNIQUE INDEX tracks_isrc_unique
 
 CREATE INDEX tracks_active_published
   ON tracks (is_active, published_at DESC);
+
+CREATE TABLE IF NOT EXISTS catalog_web_plays (
+  track_id UUID NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  day DATE NOT NULL DEFAULT current_date,
+  plays INTEGER NOT NULL DEFAULT 0 CHECK (plays >= 0),
+  PRIMARY KEY (track_id, day)
+);
+CREATE INDEX IF NOT EXISTS catalog_web_plays_day ON catalog_web_plays (day);
 
 CREATE TABLE track_artists (
   track_id UUID NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,

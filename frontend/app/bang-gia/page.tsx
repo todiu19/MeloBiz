@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/layout/SiteChrome";
+import { formatVnd, getActivePlan } from "@/services/public";
 
 export const metadata: Metadata = {
   title: "Bảng giá nhạc bản quyền | MeloBiz",
@@ -39,7 +40,9 @@ const pricingFaqs = [
   },
 ];
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const plan = await getActivePlan();
+  const formattedPrice = formatVnd(plan.price);
   return (
     <main className="pricing-page">
       <SiteHeader />
@@ -66,14 +69,14 @@ export default function PricingPage() {
           <article className="main-plan">
             <div className="plan-badge">PHÙ HỢP NHẤT CHO QUÁN ĐỘC LẬP</div>
             <div className="plan-heading">
-              <div><span>MeloBiz</span><h2>Pro</h2></div>
+              <div><span>MeloBiz</span><h2>{plan.name.replace(/^MeloBiz\s+/i, "")}</h2></div>
               <small>01 điểm phát</small>
             </div>
             <p className="plan-description">Đủ kho nhạc, lịch phát và giấy phép để không gian vận hành mỗi ngày.</p>
-            <div className="plan-price"><strong>199.000₫</strong><span>/ tháng<br />/ điểm phát</span></div>
-            <p className="plan-vat">Giá chưa bao gồm VAT</p>
+            <div className="plan-price"><strong>{formattedPrice}</strong><span>/ tháng<br />/ điểm phát</span></div>
+            <p className="plan-vat">{plan.vatIncluded ? "Giá đã bao gồm VAT" : "Giá chưa bao gồm VAT"}</p>
             <ul>{includedFeatures.map((feature) => <li key={feature}><i>✓</i>{feature}</li>)}</ul>
-            <a className="button full" href="/app">Dùng miễn phí <span>→</span></a>
+            <a className="button full" href="/app">Dùng miễn phí {plan.trialDays} ngày <span>→</span></a>
             <small className="plan-footnote">Không cần thẻ tín dụng · Thiết lập trong vài phút</small>
           </article>
 
@@ -89,7 +92,7 @@ export default function PricingPage() {
               <div><b>03</b><span>Playlist theo nhận diện thương hiệu</span></div>
               <div><b>04</b><span>Đối soát và hóa đơn tổng hợp</span></div>
             </div>
-            <a href="mailto:hello@melobiz.vn">Nhận báo giá cho chuỗi <span>↗</span></a>
+            <a href="/lien-he">Nhận báo giá cho chuỗi <span>↗</span></a>
           </aside>
         </div>
       </section>
@@ -113,7 +116,7 @@ export default function PricingPage() {
           <div>
             <span className="page-kicker">CÂU HỎI VỀ CHI PHÍ</span>
             <h2>Rõ ràng trước khi bắt đầu</h2>
-            <p>Cần tư vấn theo số lượng chi nhánh? <a href="mailto:hello@melobiz.vn">Liên hệ MeloBiz →</a></p>
+            <p>Cần tư vấn theo số lượng chi nhánh? <a href="/lien-he">Liên hệ MeloBiz →</a></p>
           </div>
           <div>
             {pricingFaqs.map((faq, index) => (

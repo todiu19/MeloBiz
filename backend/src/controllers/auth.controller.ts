@@ -7,21 +7,25 @@ import {
   ONBOARDING_MAX_AGE_MS,
 } from "../constants/auth.constants.js";
 import {
-  createSession,
   createGoogleUser,
+  createSession,
   createUser,
   DuplicateEmailError,
-  findUserByEmail,
   findOrLinkGoogleUser,
+  findUserByEmail,
+  listUserSessions,
   recordLogin,
-  revokeSessionToken,
+  revokeAllUserSessions,
+  revokeFromCookies,
+  revokeUserSession,
+  rotateRefreshSession,
   toPublicUser,
 } from "../services/auth.service.js";
 import { config } from "../config/index.js";
 import {
-  clearSessionCookie,
+  clearAuthCookies,
   clearTemporaryCookie,
-  setSessionCookie,
+  setAuthCookies,
   setTemporaryCookie,
 } from "../utils/session-cookie.utils.js";
 import {
@@ -39,11 +43,22 @@ import {
   sendEmailOtp,
   verifyEmailOtp,
 } from "../services/email-otp.service.js";
+import { getStringParam } from "../utils/request.utils.js";
 import {
   validateOnboarding,
   validateRequestEmailOtp,
   validateVerifyEmailOtp,
 } from "../validators/auth.validator.js";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sessionMeta(request: Request) {
+  return {
+    ipAddress: request.ip ?? null,
+    userAgent: request.get("user-agent") ?? null,
+  };
+}
 
 export function startGoogleAuth(_request: Request, response: Response) {
   try {
@@ -82,9 +97,9 @@ export async function handleGoogleCallback(
     const user = await findOrLinkGoogleUser(identity);
 
     if (user) {
-      const token = await createSession(user.id);
+      const tokens = await createSession(user, sessionMeta(request));
       await recordLogin(user.id);
-      setSessionCookie(response, token);
+      setAuthCookies(response, tokens);
       response.redirect(`${config.frontendUrl}/app`);
       return;
     }
@@ -103,10 +118,7 @@ export async function handleGoogleCallback(
   }
 }
 
-export function getGoogleOnboarding(
-  request: Request,
-  response: Response,
-) {
+export function getGoogleOnboarding(request: Request, response: Response) {
   const token = request.cookies?.[GOOGLE_ONBOARDING_COOKIE];
   const identity =
     typeof token === "string" ? readOnboardingToken(token) : undefined;
@@ -155,13 +167,14 @@ export async function completeGoogleOnboarding(
       identity,
       ...onboarding,
     });
-    const sessionToken = await createSession(user.id);
+    const tokens = await createSession(user, sessionMeta(request));
+    await recordLogin(user.id);
     clearTemporaryCookie(response, GOOGLE_ONBOARDING_COOKIE);
-    setSessionCookie(response, sessionToken);
+    setAuthCookies(response, tokens);
     response.status(201).json({
       success: true,
       message: "Hoàn tất tài khoản thành công.",
-      data: { user: toPublicUser(user) },
+      data: { user: await toPublicUser(user) },
     });
   } catch (error) {
     if (error instanceof DuplicateEmailError) {
@@ -172,10 +185,7 @@ export async function completeGoogleOnboarding(
   }
 }
 
-export async function requestEmailOtp(
-  request: Request,
-  response: Response,
-) {
+export async function requestEmailOtp(request: Request, response: Response) {
   const input = validateRequestEmailOtp(request.body);
   if (!input) {
     response.status(400).json({
@@ -209,10 +219,7 @@ export async function requestEmailOtp(
   }
 }
 
-export async function verifyEmailOtpCode(
-  request: Request,
-  response: Response,
-) {
+export async function verifyEmailOtpCode(request: Request, response: Response) {
   const input = validateVerifyEmailOtp(request.body);
   if (!input) {
     response.status(400).json({
@@ -245,23 +252,21 @@ export async function verifyEmailOtpCode(
     });
     return;
   }
-  const [token] = await Promise.all([
-    createSession(user.id),
+
+  const [tokens] = await Promise.all([
+    createSession(user, sessionMeta(request)),
     recordLogin(user.id),
   ]);
-  setSessionCookie(response, token);
+  setAuthCookies(response, tokens);
 
   response.json({
     success: true,
     message: "Đăng nhập thành công.",
-    data: { user: toPublicUser(user) },
+    data: { user: await toPublicUser(user) },
   });
 }
 
-export function getEmailOnboarding(
-  request: Request,
-  response: Response,
-) {
+export function getEmailOnboarding(request: Request, response: Response) {
   const token = request.cookies?.[EMAIL_ONBOARDING_COOKIE];
   const identity =
     typeof token === "string" ? readEmailOnboardingToken(token) : undefined;
@@ -302,13 +307,14 @@ export async function completeEmailOnboarding(
       ...onboarding,
       email: identity.email,
     });
-    const sessionToken = await createSession(user.id);
+    const tokens = await createSession(user, sessionMeta(request));
+    await recordLogin(user.id);
     clearTemporaryCookie(response, EMAIL_ONBOARDING_COOKIE);
-    setSessionCookie(response, sessionToken);
+    setAuthCookies(response, tokens);
     response.status(201).json({
       success: true,
       message: "Hoàn tất tài khoản thành công.",
-      data: { user: toPublicUser(user) },
+      data: { user: await toPublicUser(user) },
     });
   } catch (error) {
     if (error instanceof DuplicateEmailError) {
@@ -319,22 +325,104 @@ export async function completeEmailOnboarding(
   }
 }
 
-export function getCurrentUser(request: Request, response: Response) {
+export async function refreshSession(request: Request, response: Response) {
+  const refreshToken = request.cookies?.[config.refreshCookieName];
+  if (typeof refreshToken !== "string") {
+    clearAuthCookies(response);
+    response.status(401).json({
+      success: false,
+      code: "REFRESH_MISSING",
+      message: "Phiên làm mới không tồn tại. Vui lòng đăng nhập lại.",
+    });
+    return;
+  }
+
+  const rotated = await rotateRefreshSession(refreshToken, sessionMeta(request));
+  if (!rotated) {
+    clearAuthCookies(response);
+    response.status(401).json({
+      success: false,
+      code: "REFRESH_INVALID",
+      message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    });
+    return;
+  }
+
+  setAuthCookies(response, rotated);
   response.json({
     success: true,
-    data: { user: toPublicUser(request.authUser!) },
+    data: { user: await toPublicUser(rotated.user) },
+  });
+}
+
+export async function getCurrentUser(request: Request, response: Response) {
+  response.json({
+    success: true,
+    data: { user: await toPublicUser(request.authUser!) },
+  });
+}
+
+export async function getSessions(request: Request, response: Response) {
+  const sessions = await listUserSessions(
+    request.authUser!.id,
+    request.authSessionId,
+  );
+  response.json({
+    success: true,
+    data: sessions,
+  });
+}
+
+export async function revokeSession(request: Request, response: Response) {
+  const sessionId = getStringParam(request.params.sessionId);
+  if (!UUID_PATTERN.test(sessionId)) {
+    response.status(400).json({
+      success: false,
+      message: "Mã phiên đăng nhập không hợp lệ.",
+    });
+    return;
+  }
+
+  const revoked = await revokeUserSession(request.authUser!.id, sessionId);
+  if (!revoked) {
+    response.status(404).json({
+      success: false,
+      message: "Không tìm thấy phiên đăng nhập đang hoạt động.",
+    });
+    return;
+  }
+
+  if (sessionId === request.authSessionId) {
+    clearAuthCookies(response);
+  }
+
+  response.json({
+    success: true,
+    message: "Đã thu hồi phiên đăng nhập.",
   });
 }
 
 export async function logout(request: Request, response: Response) {
-  const token = request.cookies?.[config.sessionCookieName];
-  if (typeof token === "string") {
-    await revokeSessionToken(token);
-  }
+  const accessToken = request.cookies?.[config.sessionCookieName];
+  const refreshToken = request.cookies?.[config.refreshCookieName];
 
-  clearSessionCookie(response);
+  await revokeFromCookies({
+    accessToken: typeof accessToken === "string" ? accessToken : undefined,
+    refreshToken: typeof refreshToken === "string" ? refreshToken : undefined,
+  });
+
+  clearAuthCookies(response);
   response.json({
     success: true,
     message: "Đăng xuất thành công.",
+  });
+}
+
+export async function logoutAll(request: Request, response: Response) {
+  await revokeAllUserSessions(request.authUser!.id);
+  clearAuthCookies(response);
+  response.json({
+    success: true,
+    message: "Đã đăng xuất khỏi tất cả thiết bị.",
   });
 }

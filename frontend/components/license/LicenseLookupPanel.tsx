@@ -3,9 +3,27 @@
 import { FormEvent, useState } from "react";
 import { Logo } from "@/components/layout/SiteChrome";
 
+interface LicenseResult {
+  code: string;
+  taxCode: string | null;
+  businessName: string;
+  locationName: string;
+  scope: string;
+  status: "active" | "expired" | "revoked";
+  validFrom: string;
+  validUntil: string;
+}
+
+const statusLabels: Record<LicenseResult["status"], string> = {
+  active: "● Đang hiệu lực",
+  expired: "● Đã hết hạn",
+  revoked: "● Đã thu hồi",
+};
+
 export function LicenseLookupPanel() {
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
+  const [license, setLicense] = useState<LicenseResult | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -37,9 +55,14 @@ export function LicenseLookupPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: value }),
       });
-      const result = (await response.json()) as { message?: string };
+      const result = (await response.json()) as {
+        message?: string;
+        data?: LicenseResult;
+      };
       setMessage(result.message ?? "Không thể đọc kết quả tra cứu.");
+      setLicense(response.ok && result.data ? result.data : null);
     } catch {
+      setLicense(null);
       setMessage("Không thể kết nối máy chủ. Hãy thử lại sau.");
     } finally {
       setLoading(false);
@@ -71,14 +94,60 @@ export function LicenseLookupPanel() {
       </div>
 
       <div className="license-page-certificate">
-        <div className="license-certificate-head"><Logo /><span>GIẤY CHỨNG NHẬN</span></div>
-        <div className="license-certificate-seal">✓</div>
+        <div className="license-certificate-head">
+          <Logo />
+          <span>GIẤY CHỨNG NHẬN</span>
+        </div>
+        <div className="license-certificate-seal">
+          {license && license.status !== "active" ? "!" : "✓"}
+        </div>
         <span className="certificate-type">QUYỀN SỬ DỤNG ÂM NHẠC</span>
-        <h3>Điểm kinh doanh<br />đã được xác thực</h3>
+        <h3>
+          {license ? (
+            license.businessName
+          ) : (
+            <>
+              Điểm kinh doanh
+              <br />
+              đã được xác thực
+            </>
+          )}
+        </h3>
         <dl>
-          <div><dt>Phạm vi</dt><dd>Phát công khai tại điểm đăng ký</dd></div>
-          <div><dt>Trạng thái</dt><dd className="valid">● Đang hiệu lực</dd></div>
-          <div><dt>Mã mẫu</dt><dd>MELO-2026-001</dd></div>
+          <div>
+            <dt>Phạm vi</dt>
+            <dd>
+              {license ? license.scope : "Phát công khai tại điểm đăng ký"}
+            </dd>
+          </div>
+          {license && (
+            <div>
+              <dt>Điểm phát</dt>
+              <dd>{license.locationName}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Trạng thái</dt>
+            <dd
+              className={
+                !license || license.status === "active" ? "valid" : undefined
+              }
+            >
+              {license ? statusLabels[license.status] : "● Đang hiệu lực"}
+            </dd>
+          </div>
+          <div>
+            <dt>{license ? "Mã giấy phép" : "Mã mẫu"}</dt>
+            <dd>{license ? license.code : "MELO-2026-001"}</dd>
+          </div>
+          {license && (
+            <div>
+              <dt>Hiệu lực</dt>
+              <dd>
+                {license.validFrom} → {license.validUntil}
+              </dd>
+            </div>
+          )}
         </dl>
       </div>
     </div>

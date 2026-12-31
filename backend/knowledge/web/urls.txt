@@ -1,0 +1,4 @@
+# Điền mỗi dòng 1 URL công khai cần nạp vào Neo4j (bỏ dấu # ở đầu dòng).
+# Ví dụ:
+# https://melobiz.vn/chinh-sach-bao-mat
+# https://melobiz.vn/dieu-khoan-su-dung

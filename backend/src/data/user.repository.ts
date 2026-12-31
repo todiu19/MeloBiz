@@ -4,14 +4,17 @@ import type {
   CreateGoogleUserInput,
   CreateUserInput,
 } from "../domain/dto/auth.dto.js";
-import type { User } from "../domain/model/user.js";
+import type { MemberRole, User } from "../domain/model/user.js";
 import type { GoogleProfile } from "../types/google-profile.js";
 import { normalizeEmail } from "../utils/string.utils.js";
 
 interface UserRow {
   id: string;
+  business_id: string;
   full_name: string;
   email: string;
+  phone: string | null;
+  role: MemberRole;
   business_name: string | null;
   created_at: Date;
 }
@@ -26,8 +29,11 @@ export class DuplicateEmailError extends Error {
 function fromUserRow(row: UserRow): User {
   return {
     id: row.id,
+    businessId: row.business_id,
     name: row.full_name,
     email: row.email,
+    phone: row.phone,
+    role: row.role,
     businessName: row.business_name ?? "",
     createdAt: row.created_at.toISOString(),
   };
@@ -38,8 +44,11 @@ export async function findUserByEmail(email: string): Promise<User | undefined> 
     `
       SELECT
         u.id,
+        u.business_id,
         u.full_name,
         u.email,
+        u.phone,
+        u.role,
         u.created_at,
         b.display_name AS business_name
       FROM app_users u
@@ -58,7 +67,7 @@ export async function findUserByEmail(email: string): Promise<User | undefined> 
 export async function findUserById(id: string): Promise<User | undefined> {
   const result = await query<UserRow>(
     `
-      SELECT u.id, u.full_name, u.email, u.created_at,
+      SELECT u.id, u.business_id, u.full_name, u.email, u.phone, u.role, u.created_at,
         b.display_name AS business_name
       FROM app_users u
       JOIN businesses b ON b.id = u.business_id
@@ -131,7 +140,7 @@ export async function createGoogleUser(
             email_verified_at
           )
           VALUES ($1, $2, $3, 'owner', 'active', now(), now())
-          RETURNING id, full_name, email, created_at,
+          RETURNING id, business_id, full_name, email, phone, role, created_at,
             NULL::text AS business_name
         `,
         [
@@ -206,8 +215,11 @@ export async function createUser(input: CreateUserInput): Promise<User> {
           VALUES ($1, $2, $3, 'owner', 'active', now(), now())
           RETURNING
             id,
+            business_id,
             full_name,
             email,
+            phone,
+            role,
             created_at,
             NULL::text AS business_name
         `,

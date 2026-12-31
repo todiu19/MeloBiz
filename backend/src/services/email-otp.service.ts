@@ -1,5 +1,5 @@
 import jwt, { type JwtPayload } from "jsonwebtoken";
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import { config } from "../config/index.js";
 import {
   consumeOtpChallenge,
@@ -62,13 +62,25 @@ export async function issueEmailOtp(emailInput: string, _requestIp?: string) {
   };
 }
 
+let cachedTransporter: { url: string; transporter: Transporter } | null = null;
+
+function getTransporter(smtpUrl: string): Transporter {
+  if (!cachedTransporter || cachedTransporter.url !== smtpUrl) {
+    cachedTransporter = {
+      url: smtpUrl,
+      transporter: nodemailer.createTransport(smtpUrl),
+    };
+  }
+  return cachedTransporter.transporter;
+}
+
 export async function sendEmailOtp(email: string, code: string) {
   if (!config.smtpUrl) {
     throw new Error(
       "SMTP_URL chưa được cấu hình. Hãy cập nhật backend/.env để gửi OTP.",
     );
   }
-  const transporter = nodemailer.createTransport(config.smtpUrl);
+  const transporter = getTransporter(config.smtpUrl);
   await transporter.sendMail({
     from: config.smtpFrom,
     to: normalizeEmail(email),

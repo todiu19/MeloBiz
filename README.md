@@ -13,7 +13,11 @@ MeloBiz-Website/
 └─ package.json       Lệnh quản lý chung
 ```
 
-## Chạy toàn bộ hệ thống
+## Chạy bằng Docker Compose
+
+Xem [hướng dẫn chạy thử, chuyển dữ liệu và triển khai HTTPS](deploy/README.md).
+
+## Chạy bằng npm
 
 ```powershell
 npm.cmd install

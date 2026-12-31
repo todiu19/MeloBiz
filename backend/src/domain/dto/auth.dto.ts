@@ -29,5 +29,14 @@ export interface CompleteOnboardingDto {
 
 export type PublicUserDto = Pick<
   User,
-  "id" | "name" | "email" | "businessName" | "createdAt"
->;
+  "id" | "name" | "email" | "phone" | "role" | "businessName" | "createdAt"
+> & { canManageCatalog: boolean };
+
+export interface SessionDto {
+  id: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}

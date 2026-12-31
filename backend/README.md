@@ -12,27 +12,16 @@ createdb melobiz
 psql -d melobiz -f backend/database/schema.sql
 ```
 
-Sao chép `backend/.env.example` thành `backend/.env`, sau đó thay
-`YOUR_PASSWORD` bằng mật khẩu PostgreSQL. Nếu mật khẩu chứa ký tự đặc biệt,
-phải URL-encode giá trị đó.
+Nếu chạy Docker, xem [hướng dẫn triển khai](../deploy/README.md). Compose truyền trực tiếp thông tin kết nối vào backend.
 
-```text
-DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/melobiz
-DATABASE_SSL=false
-SEED_DEMO_DATA=true
-JWT_SECRET=replace-with-at-least-32-random-characters
-SESSION_DAYS=30
-SESSION_COOKIE_NAME=melobiz_session
-SESSION_COOKIE_SECURE=false
-FRONTEND_URL=http://localhost:3001
-GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your-google-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:4000/api/v1/auth/google/callback
-SMTP_URL=smtps://username:password@smtp.example.com:465
-SMTP_FROM=MeloBiz <no-reply@melobiz.vn>
-OTP_TTL_MINUTES=5
-REDIS_URL=redis://127.0.0.1:6379
+Nếu chạy bằng npm, tạo hai file khi chưa có sẵn.
+
+```sh
+cp -n backend/.env.example backend/.env
+cp -n backend/.env.local.example backend/.env.local
 ```
+
+Điền tài khoản Google, SMTP và API ở backend/.env. Đặt DATABASE_URL, JWT_SECRET, mật khẩu Neo4j và địa chỉ dịch vụ trên máy ở backend/.env.local. Mã hóa URL cho ký tự đặc biệt trong mật khẩu của DATABASE_URL.
 
 Khi `SEED_DEMO_DATA=true`, backend tự tạo tài khoản, doanh nghiệp, điểm phát,
 subscription và giấy phép demo nếu chúng chưa tồn tại.

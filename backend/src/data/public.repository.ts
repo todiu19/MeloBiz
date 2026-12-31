@@ -39,12 +39,14 @@ export async function createContactRequest(
 ): Promise<void> {
   await query(
     `
-      INSERT INTO contact_requests (name, email, message)
-      VALUES ($1, $2, $3)
+      INSERT INTO contact_requests (name, email, phone, business_name, message)
+      VALUES ($1, $2, $3, $4, $5)
     `,
     [
       input.name.trim(),
       input.email.trim().toLowerCase(),
+      input.phone ?? null,
+      input.businessName ?? null,
       input.message.trim(),
     ],
   );

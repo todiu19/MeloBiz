@@ -3,9 +3,27 @@
 import { FormEvent, useState } from "react";
 import { Logo } from "@/components/layout/SiteChrome";
 
+interface LicenseResult {
+  code: string;
+  taxCode: string | null;
+  businessName: string;
+  locationName: string;
+  scope: string;
+  status: "active" | "expired" | "revoked";
+  validFrom: string;
+  validUntil: string;
+}
+
+const statusLabels: Record<LicenseResult["status"], string> = {
+  active: "● Đang hiệu lực",
+  expired: "● Đã hết hạn",
+  revoked: "● Đã thu hồi",
+};
+
 export function HomeLicenseLookup() {
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
+  const [license, setLicense] = useState<LicenseResult | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,9 +53,14 @@ export function HomeLicenseLookup() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: normalizedQuery }),
       });
-      const result = (await response.json()) as { message?: string };
+      const result = (await response.json()) as {
+        message?: string;
+        data?: LicenseResult;
+      };
       setMessage(result.message ?? "Không thể đọc kết quả tra cứu.");
+      setLicense(response.ok && result.data ? result.data : null);
     } catch {
+      setLicense(null);
       setMessage("Không thể kết nối máy chủ. Hãy kiểm tra backend đang chạy.");
     }
   }
@@ -69,24 +92,49 @@ export function HomeLicenseLookup() {
           <Logo />
           <span>GIẤY CHỨNG NHẬN</span>
         </div>
-        <div className="seal">✓</div>
+        <div className="seal">
+          {license && license.status !== "active" ? "!" : "✓"}
+        </div>
         <h3>Giấy phép sử dụng âm nhạc</h3>
         <p>
-          Cấp cho: <b>Doanh nghiệp của bạn</b>
+          Cấp cho:{" "}
+          <b>{license ? license.businessName : "Doanh nghiệp của bạn"}</b>
         </p>
         <dl>
           <div>
             <dt>Phạm vi</dt>
-            <dd>Phát công khai tại điểm kinh doanh</dd>
+            <dd>
+              {license ? license.scope : "Phát công khai tại điểm kinh doanh"}
+            </dd>
           </div>
+          {license && (
+            <div>
+              <dt>Điểm phát</dt>
+              <dd>{license.locationName}</dd>
+            </div>
+          )}
           <div>
             <dt>Trạng thái</dt>
-            <dd className="valid">● Đang hiệu lực</dd>
+            <dd
+              className={
+                !license || license.status === "active" ? "valid" : undefined
+              }
+            >
+              {license ? statusLabels[license.status] : "● Đang hiệu lực"}
+            </dd>
           </div>
           <div>
             <dt>Mã giấy phép</dt>
-            <dd>MELO-2026-001</dd>
+            <dd>{license ? license.code : "MELO-2026-001"}</dd>
           </div>
+          {license && (
+            <div>
+              <dt>Hiệu lực</dt>
+              <dd>
+                {license.validFrom} → {license.validUntil}
+              </dd>
+            </div>
+          )}
         </dl>
       </div>
     </div>

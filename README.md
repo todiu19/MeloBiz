@@ -1,99 +1,152 @@
-# MeloBiz Platform
+# MeloBiz
 
-Project được tách thành hai ứng dụng độc lập và quản lý bằng npm workspaces.
+MeloBiz giúp doanh nghiệp quản lý nhạc nền, tạo playlist và lập lịch phát theo khung giờ. Nhân viên có thể quản lý kho nhạc, phân quyền và xem thống kê trên trang quản trị. AI Tagger gợi ý nhãn cho bài hát, còn chatbot tra cứu chính sách từ kho tri thức Neo4j.
 
-## Cấu trúc
+[Chạy lần đầu](#cai-dat) · [Cấu hình](#cau-hinh) · [Kiểm tra](#kiem-tra) · [Phát triển bằng npm](#npm) · [Triển khai HTTPS và sao lưu](deploy/README.md)
 
-```text
-MeloBiz-Website/
-├─ frontend/          Giao diện Next.js/vinext, cổng 3001
-├─ backend/           REST API Express + TypeScript, cổng 4000
-├─ scripts/           Script kiểm thử và đóng gói deployment
-├─ .openai/           Cấu hình hosting website
-└─ package.json       Lệnh quản lý chung
+## Chạy hằng ngày bằng Docker
+
+Nếu máy đã cấu hình MeloBiz, mở Docker Desktop hoặc khởi động Docker Engine rồi chạy từ thư mục chứa `docker-compose.yml`.
+
+```sh
+docker compose up -d
+docker compose ps -a
 ```
 
-## Chạy bằng Docker Compose
+| Địa chỉ mặc định | Chức năng |
+| --- | --- |
+| [localhost:8080](http://localhost:8080) | Trang chủ |
+| [localhost:8080/app](http://localhost:8080/app) | Trình phát và lịch phát |
+| [localhost:8080/admin](http://localhost:8080/admin) | Kho nhạc, playlist, nhân viên và thống kê |
+| [localhost:8080/health](http://localhost:8080/health) | Tình trạng API |
+| [localhost:8080/api/v1/ai/status](http://localhost:8080/api/v1/ai/status) | Kết nối Neo4j, số tài liệu, vector và trạng thái Tagger |
 
-Xem [hướng dẫn chạy thử, chuyển dữ liệu và triển khai HTTPS](deploy/README.md).
+Dùng `docker compose stop` để dừng. Tránh `docker compose down -v` vì lệnh này xoá các volume chứa dữ liệu.
 
-## Chạy bằng npm
+<a id="cai-dat"></a>
 
-```powershell
-npm.cmd install
-npm.cmd run dev
+## Cài lần đầu từ Git
+
+Chuẩn bị Git, Docker có Compose v2 và Node.js 22 để chạy các script khởi tạo và kiểm tra. Các lệnh bên dưới dùng shell macOS hoặc Linux.
+
+### 1. Tạo cấu hình
+
+```sh
+git clone https://github.com/todiu19/MeloBiz.git
+cd MeloBiz
+node deploy/init.mjs
+cp -n backend/.env.example backend/.env
+chmod 600 backend/.env
+mkdir -p ai-tagger/models
 ```
 
-- Frontend: http://localhost:3001
-- Backend health check: http://localhost:4000/health
+Nếu đã clone, bắt đầu từ `node deploy/init.mjs` trong thư mục dự án. Script tạo mật khẩu PostgreSQL, Neo4j và hai khoá JWT ngẫu nhiên. Cả script và `cp -n` đều giữ nguyên file đã có.
 
-MeloBiz không lưu mật khẩu. Người dùng đăng nhập bằng Google OAuth hoặc mã OTP
-gửi qua email; OTP chỉ được giữ tạm trong Redis và tự hết hạn.
+### 2. Chuẩn bị AI Tagger và các tích hợp
 
-Các trang tài khoản:
+**Git không chứa trọng số AI Tagger.** Chép tệp từ bản triển khai MeloBiz đang hoạt động vào `ai-tagger/models/melobiz_tagger.pt` hoặc [huấn luyện từ dữ liệu FMA](ai-tagger/README.md). File `.metrics.json` chỉ chứa kết quả đánh giá. Thiếu tệp `.pt` sẽ khiến kiểm tra sức khoẻ của Tagger thất bại.
 
-- `/dang-nhap`
-- `/dang-ky`
-- `/quen-mat-khau`
+Điền các dịch vụ cần dùng trong `backend/.env` theo [bảng cấu hình](#cau-hinh). Có thể chạy thử giao diện khi chưa có khoá Gemini. Để vào trang quản trị, cấu hình ít nhất một cách đăng nhập và email quản trị.
 
-Các trang nội dung chính đều dùng route riêng:
+### 3. Khởi động và xác minh
 
-- `/gioi-thieu`
-- `/loai-hinh`
-- `/loai-hinh/:slug`
-- `/cach-hoat-dong`
-- `/bang-gia`
-- `/giay-phep`
-
-API auth:
-
-- `POST /api/v1/auth/email/request-otp`
-- `POST /api/v1/auth/email/verify-otp`
-- `GET /api/v1/auth/email/onboarding`
-- `POST /api/v1/auth/email/complete`
-- `GET /api/v1/auth/me`
-- `POST /api/v1/auth/logout`
-- `GET /api/v1/auth/google`
-- `GET /api/v1/auth/google/callback`
-- `GET /api/v1/auth/google/onboarding`
-- `POST /api/v1/auth/google/complete`
-
-## API loại hình kinh doanh
-
-Backend có dữ liệu 18 loại hình, trong đó 6 loại hình chính đã có nội dung sâu,
-playlist, lịch phát, FAQ và metadata SEO.
-
-Frontend ưu tiên đọc danh mục và trang chi tiết từ API này. Nếu backend tạm
-không phản hồi, frontend dùng bộ dữ liệu fallback 18 loại hình để các đường dẫn
-vẫn hoạt động. Cấu hình kết nối trong `frontend/.env.local`:
-
-```text
-API_URL=http://localhost:4000/api/v1
-NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1
+```sh
+docker compose config --quiet
+docker compose build
+docker compose up -d
+docker compose ps -a
 ```
 
-- `GET /api/v1/industries`
-- `GET /api/v1/industries/groups`
-- `GET /api/v1/industries/:slug`
-- `GET /api/v1/industries/:slug/playlists`
-- `GET /api/v1/industries/:slug/schedule`
-- `GET /api/v1/industries/:slug/related`
+Caddy là dịch vụ duy nhất mở cổng ra máy chủ. Bảy dịch vụ chạy thường xuyên gồm `gateway`, `frontend`, `backend`, `postgres`, `redis`, `neo4j` và `tagger`. Hai tác vụ sau hiển thị **Exited (0)** khi hoàn thành thành công.
 
-Xem bộ lọc, response mẫu và cấu trúc dữ liệu tại
-[`backend/README.md`](backend/README.md).
+- `db-init` tạo schema PostgreSQL nếu cần và áp dụng các migration 006, 007. Compose tắt dữ liệu demo.
+- `sync-kg` đồng bộ kho tri thức vào Neo4j, database `melobiz`. Trang web có thể mở được trước khi đồng bộ xong.
 
-## Chạy riêng
+Đợi các dịch vụ sẵn sàng rồi chạy `node deploy/check.mjs`. Xem [cách đọc kết quả](#kiem-tra) nếu có lỗi.
 
-```powershell
-npm.cmd run dev:frontend
-npm.cmd run dev:backend
+<a id="cau-hinh"></a>
+
+## Cấu hình môi trường
+
+| File | Phạm vi | Nội dung |
+| --- | --- | --- |
+| `.env` ở gốc | Docker Compose | Mật khẩu PostgreSQL và Neo4j, khoá JWT, URL công khai, cổng và cookie |
+| [`backend/.env`](backend/.env.example) | Docker và npm | Google OAuth, SMTP, email quản trị, Gemini, Cloudflare R2 |
+| [`backend/.env.local`](backend/.env.local.example) | Backend chạy bằng npm | Kết nối dịch vụ trên máy, JWT, CORS và callback Google |
+| [`frontend/.env.local`](frontend/.env.example) | Frontend chạy bằng npm | `API_URL` và `NEXT_PUBLIC_API_URL` |
+
+Compose dùng thông tin từ `.env` gốc để khởi tạo database và cấp kết nối cho backend qua mạng nội bộ. **Sửa mật khẩu trong file không tự đổi mật khẩu của database đã có dữ liệu.** Giữ bản sao bí mật ở nơi riêng tư và chỉ đưa file mẫu lên Git.
+
+### Đăng nhập và quản trị
+
+Trong `backend/.env`, bỏ dấu `#` ở đầu các dòng cần dùng và thay giá trị mẫu.
+
+- **Google OAuth** dùng `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`. Đăng ký callback mặc định của Docker là `http://localhost:8080/api/v1/auth/google/callback`.
+- **OTP qua email** dùng `SMTP_URL` và `SMTP_FROM`. Redis lưu OTP tạm thời.
+- **Quản trị kho nhạc** dùng `CATALOG_ADMIN_EMAILS`, phân tách nhiều email bằng dấu phẩy. Đăng nhập bằng email đã xác minh rồi vào **Nhân viên → Thêm nhân viên** để cấp quyền.
+
+### Nhạc và ảnh bìa
+
+Để lưu trên Cloudflare R2, cấu hình đủ `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` và `R2_SECRET_ACCESS_KEY` cho bucket riêng tư. Khi cả bốn biến để trống, nhạc tải lên nằm trong volume `uploads` và ảnh bìa dùng URL. Bật R2 sau này không tự chuyển các tệp cũ.
+
+Vào **Kho nhạc → Thêm bài hát**, tải nhạc có quyền sử dụng, kiểm tra nhãn gợi ý và thông tin bản quyền rồi công khai. Xem [hướng dẫn quản trị](backend/ADMIN.md) để tạo playlist, phân quyền và khôi phục bài đã xoá.
+
+### Gemini và kho tri thức
+
+Đặt `GEMINI_API_KEY` trong `backend/.env`. Model mặc định cho chat và gợi ý lịch phát là `gemini-3.6-flash`. Khi có key, `sync-kg` gửi tiêu đề và nội dung tài liệu tới Google để tạo vector 768 chiều bằng `gemini-embedding-2`. Kiểm tra nội dung trước khi đồng bộ. Các lệnh gọi Gemini có thể phát sinh phí.
+
+Khi thiếu key, chatbot tìm theo từ khoá và trích nội dung tài liệu, còn lịch phát dùng quy tắc. AI Tagger chạy riêng bằng PyTorch.
+
+## Cập nhật hệ thống
+
+| Thay đổi | Lệnh chạy từ thư mục gốc |
+| --- | --- |
+| Sửa `backend/.env` | `docker compose up -d --no-deps --force-recreate backend` |
+| Thêm key Gemini lần đầu hoặc cập nhật [tài liệu KG-RAG](backend/knowledge/README.md) | Khi PostgreSQL và Neo4j đã sẵn sàng, chạy `docker compose run --rm --no-deps sync-kg` |
+| Sửa mã nguồn ứng dụng | `docker compose up -d --build` |
+| Thay trọng số Tagger | `docker compose restart tagger` |
+| Xem lỗi khởi động | `docker compose logs --tail 50 backend tagger db-init sync-kg` |
+
+<a id="kiem-tra"></a>
+
+## Kiểm tra hệ thống
+
+```sh
+node deploy/check.mjs
 ```
 
-## Build
+Script đọc `PUBLIC_URL` từ `.env` gốc, kiểm tra giao diện, API, kết nối Neo4j, kho tài liệu và trạng thái model Tagger. **`401 /api/v1/admin` là kết quả mong đợi** khi chưa đăng nhập.
 
-```powershell
-npm.cmd run build
+- So sánh `vectorDocumentCount` với `documentCount` để biết có bao nhiêu mục đã có vector. Nếu chỉ dùng tìm kiếm từ khoá, số vector có thể bằng 0.
+- `geminiConfigured: true` cho biết backend đã nhận key. Chạy `node deploy/check.mjs --ai` để thử chatbot và gợi ý lịch phát thực tế. Khi thiếu key, script kiểm tra chế độ dự phòng.
+
+<a id="npm"></a>
+
+## Phát triển bằng npm
+
+Dự án dùng npm workspaces cho [frontend](frontend/) (React, Next.js và vinext) và [backend](backend/README.md) (Express 5 và TypeScript). Docker đã chạy cả hai ứng dụng nên chỉ dùng quy trình này khi cần chạy mã nguồn trực tiếp.
+
+```sh
+npm ci
+cp -n backend/.env.example backend/.env
+cp -n backend/.env.local.example backend/.env.local
+cp -n frontend/.env.example frontend/.env.local
 ```
 
-Build frontend nằm tại `frontend/dist`, backend tại `backend/dist`. Thư mục
-`dist` ở root là gói triển khai website được tạo tự động.
+Làm theo [hướng dẫn PostgreSQL và cấu hình backend](backend/README.md), thay các giá trị mẫu trong `backend/.env.local` và chuẩn bị Redis. Để dùng đầy đủ AI, chạy thêm Neo4j và [AI Tagger](ai-tagger/README.md). Compose mặc định không công bố cổng của các dịch vụ này. Dữ liệu PostgreSQL trên máy và trong Docker độc lập.
+
+```sh
+npm run dev
+```
+
+Mở [frontend](http://localhost:3001) hoặc [API health](http://localhost:4000/health). Khi chạy riêng, dùng `npm run dev:frontend` hoặc `npm run dev:backend`.
+
+| Tác vụ | Lệnh |
+| --- | --- |
+| Kiểm tra TypeScript backend | `npm run typecheck --workspace @melobiz/backend` |
+| Chạy kiểm thử backend | `(cd backend && node --import tsx --test tests/*.test.mjs)` |
+| Đồng bộ Neo4j local | `npm run sync:kg --workspace @melobiz/backend` |
+| Build frontend, backend và gói Sites | `npm run build` |
+| Đóng gói triển khai Docker | `sh deploy/package.sh` |
+
+`npm run build` tạo lại thư mục `dist/` ở gốc. Nếu cần cả hai bản build, chạy lệnh đóng gói Docker sau cùng để giữ `dist/melobiz-deploy.tar.gz`. Xem [hướng dẫn triển khai](deploy/README.md) để cấu hình HTTPS, chuyển dữ liệu và sao lưu.

@@ -8,3 +8,8 @@
 @import "../styles/cafe-detail.css";
 @import "../styles/pricing.css";
 @import "../styles/content-pages.css";
+
+body {font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5;text-rendering:optimizeLegibility}
+:where(button,input,select,textarea) {font-family:inherit}
+:where(h1,h2,h3) {text-wrap:balance}
+:where(p,li) {text-wrap:pretty}

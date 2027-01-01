@@ -72,7 +72,7 @@ export async function scheduleSuggestController(
 export async function tagTrackController(request: Request, response: Response) {
   const authUser = request.authUser;
   if (!authUser || (!["owner", "admin", "manager"].includes(authUser.role)
-    && !["admin","editor"].includes((await catalogRole(authUser)) ?? ""))) {
+    && !["admin","editor","artist"].includes((await catalogRole(authUser)) ?? ""))) {
     response.status(403).json({
       success: false,
       message: "Bạn không có quyền sử dụng công cụ gắn nhãn bài hát.",

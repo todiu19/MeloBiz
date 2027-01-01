@@ -1,15 +1,17 @@
 import { authFetch } from "@/services/auth";
 
-export type Role = "admin" | "editor" | "viewer";
+export type Role = "admin" | "editor" | "viewer" | "artist";
 export const roles = {
   admin: "Quản trị viên",
   editor: "Biên tập viên",
   viewer: "Chỉ xem",
+  artist: "Nghệ sĩ",
 };
 export type Track = {
   id: string;
   title: string;
   artist: string;
+  artistId?: string | null;
   genre: string;
   durationSeconds: number;
   mood: string;
@@ -22,6 +24,7 @@ export type Track = {
   audioUrl: string | null;
   deletedAt: string | null;
   plays: number;
+  listenedSeconds: number;
 };
 export type Playlist = {
   id: string;
@@ -38,6 +41,8 @@ export type Member = {
   name: string | null;
 };
 export type Catalog = {
+  artists: { id: string; name: string }[];
+  covers: { name: string; url: string }[];
   mediaStorage: "r2" | "incomplete" | "local";
   email: string;
   role: Role;
@@ -53,6 +58,7 @@ export type Save = (
 ) => Promise<void>;
 
 export function duration(value: number) {
+  if (!value) return "—";
   return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
 }
 

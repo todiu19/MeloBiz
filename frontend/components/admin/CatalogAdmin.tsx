@@ -1,5 +1,6 @@
 "use client";
 
+import { ListeningReport } from "./ListeningReport";
 import { useEffect, useState } from "react";
 import { apiUrl, authFetch } from "@/services/auth";
 import {
@@ -46,9 +47,9 @@ function Icon({ name }: { name: keyof typeof icons }) {
 }
 const sections = {
   music: "Kho nhạc",
-  list: "Playlist",
+  list: "Danh sách phát",
   chart: "Thống kê",
-  team: "Nhân viên",
+  team: "Phân quyền",
   trash: "Thùng rác",
 };
 type Tab = keyof typeof sections;
@@ -181,6 +182,14 @@ function Preview({ track, close }: { track: Track; close: () => void }) {
 }
 
 export function CatalogAdmin() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    setDark(localStorage.getItem("melobiz-admin-theme") === "dark");
+  }, []);
+  function toggleTheme() {
+    localStorage.setItem("melobiz-admin-theme", dark ? "light" : "dark");
+    setDark(!dark);
+  }
   const [data, setData] = useState<Catalog>();
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("music");
@@ -190,10 +199,32 @@ export function CatalogAdmin() {
   const [page, setPage] = useState(0);
   const [playing, play] = useState<Track>();
   const [notice, notify] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  async function syncR2(quiet = false) {
+    setSyncing(true);
+    setSyncError("");
+    try {
+      const result = await request("/admin/sync-r2", "POST", {});
+
+      if (!(await load()) || (quiet && !result.added)) return;
+      notify(
+        result.added
+          ? "Đã thêm " + result.added + " bản nháp từ R2."
+          : "Kho nhạc đã cập nhật.",
+      );
+    } catch (e) {
+      setSyncError((e as Error).message);
+    } finally {
+      setSyncing(false);
+    }
+  }
   async function load() {
     try {
-      setData(await request("/admin"));
+      const catalog: Catalog = await request("/admin");
+      setData(catalog);
       setError("");
+      return catalog;
     } catch (e) {
       setError((e as Error).message);
       setData(undefined);
@@ -202,7 +233,18 @@ export function CatalogAdmin() {
     }
   }
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    void load().then((catalog) => {
+      if (
+        !cancelled &&
+        catalog?.mediaStorage === "r2" &&
+        ["admin", "editor"].includes(catalog.role)
+      )
+        void syncR2(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   useEffect(() => {
     if (notice) {
@@ -250,7 +292,10 @@ export function CatalogAdmin() {
         </section>
       </main>
     );
-  const editable = data.role !== "viewer";
+  const artist = data.role === "artist";
+  const editable = !artist && data.role !== "viewer";
+  const scanOnReload =
+    tab === "music" && editable && data.mediaStorage === "r2";
   const tracks = data.tracks.filter((t) => !t.deletedAt);
   const trash = tab === "trash";
   const matches = (text: string) =>
@@ -278,9 +323,9 @@ export function CatalogAdmin() {
   const active = tracks.filter((t) => t.active).length;
   const total = tracks.reduce((n, t) => n + t.durationSeconds, 0);
   const cards = [
-    ["music", "Tổng bài hát", tracks.length],
-    ["play", "Đang công khai", active],
-    ["list", "Playlist", data.playlists.length],
+    ["music", "Tổng số bài hát", tracks.length],
+    ["play", "Đã công khai", active],
+    ["list", "Danh sách phát", data.playlists.length],
     [
       "time",
       "Thời lượng",
@@ -294,9 +339,10 @@ export function CatalogAdmin() {
   ] as const;
   const close = () => open(undefined);
   const canAdd =
-    editable && (tab === "music" || tab === "list" || tab === "team");
+    (artist && tab === "music") ||
+    (editable && (tab === "music" || tab === "list" || tab === "team"));
   return (
-    <main className="ad-root">
+    <main className="ad-root" data-theme={dark ? "dark" : "light"}>
       <aside>
         <a className="ad-logo" href="/app">
           <span>
@@ -309,7 +355,11 @@ export function CatalogAdmin() {
         <small>QUẢN TRỊ</small>
         <nav>
           {(Object.keys(sections) as Tab[])
-            .filter((k) => k !== "team" || data.role === "admin")
+            .filter((k) =>
+              artist
+                ? ["music", "chart"].includes(k)
+                : k !== "team" || data.role === "admin",
+            )
             .map((k) => (
               <button
                 key={k}
@@ -334,7 +384,16 @@ export function CatalogAdmin() {
           <span>
             Quản trị <i>/</i> {sections[tab]}
           </span>
-          <a href="/app">Mở trình phát ↗</a>
+          <div className="ad-row">
+            <button
+              onClick={toggleTheme}
+              aria-label="Đổi giao diện"
+              aria-pressed={dark}
+            >
+              {dark ? "☀ Sáng" : "☾ Tối"}
+            </button>
+            <a href="/app">Trình phát ↗</a>
+          </div>
         </div>
         <div className="ad-wrap">
           <div className="ad-title">
@@ -348,28 +407,42 @@ export function CatalogAdmin() {
                 {tab === "music"
                   ? "Thêm bài hát"
                   : tab === "list"
-                    ? "Tạo playlist"
-                    : "Thêm nhân viên"}
+                    ? "Tạo danh sách"
+                    : "Cấp quyền"}
               </button>
             )}
           </div>
+          {scanOnReload && (
+            <div className="ad-r2">
+              <button disabled={syncing} onClick={() => void syncR2()}>
+                <Icon name="refresh" />{" "}
+                {syncing ? "Đang quét R2…" : "Đồng bộ từ R2"}
+              </button>
+              <small role="status">
+                {syncError ||
+                  "Khi mở hoặc tải lại kho nhạc, bài mới từ R2 sẽ được thêm vào bản nháp."}
+              </small>
+            </div>
+          )}
           {(tab === "music" || tab === "chart") && (
             <div className="ad-cards">
-              {cards.map(([icon, title, n]) => (
-                <article key={title}>
-                  <span>
-                    <Icon name={icon} />
-                  </span>
-                  <small>{title}</small>
-                  <strong>{n}</strong>
-                </article>
-              ))}
+              {cards
+                .filter(([icon]) => !artist || icon !== "list")
+                .map(([icon, title, n]) => (
+                  <article key={title}>
+                    <span>
+                      <Icon name={icon} />
+                    </span>
+                    <small>{title}</small>
+                    <strong>{n}</strong>
+                  </article>
+                ))}
             </div>
           )}
           {tab === "team" && (
             <p>
-              Quyền áp dụng cho toàn bộ kho nhạc. Thu hồi quyền vẫn giữ tài
-              khoản MeloBiz của nhân viên.
+              Nghệ sĩ chỉ thấy bài hát của mình. Thu hồi quyền vẫn giữ tài khoản
+              MeloBiz của nhân viên.
             </p>
           )}
           {trash && (
@@ -379,7 +452,10 @@ export function CatalogAdmin() {
             </p>
           )}
           {tab === "chart" ? (
-            <Stats data={data} />
+            <>
+              <ListeningReport tracks={tracks} />
+              {!artist && <Stats data={data} />}
+            </>
           ) : (
             <section className="ad-panel">
               <div className="ad-tools">
@@ -392,7 +468,7 @@ export function CatalogAdmin() {
                       tab === "team"
                         ? "Tìm tên, email…"
                         : tab === "list"
-                          ? "Tìm playlist…"
+                          ? "Tìm danh sách phát…"
                           : "Tìm bài hát, nghệ sĩ, thể loại…"
                     }
                     value={query}
@@ -416,7 +492,12 @@ export function CatalogAdmin() {
                     <option value="hidden">Bản nháp</option>
                   </select>
                 )}
-                <button aria-label="Tải lại" title="Tải lại" onClick={load}>
+                <button
+                  aria-label="Tải lại"
+                  title="Tải lại"
+                  disabled={syncing}
+                  onClick={() => void (scanOnReload ? syncR2() : load())}
+                >
                   <Icon name="refresh" />
                 </button>
               </div>
@@ -431,7 +512,7 @@ export function CatalogAdmin() {
                       : trash
                         ? "Thùng rác trống"
                         : tab === "list"
-                          ? "Chưa có playlist"
+                          ? "Chưa có danh sách phát"
                           : "Chưa có bài hát"}
                   </h2>
                   <p>
@@ -450,7 +531,7 @@ export function CatalogAdmin() {
                         {(tab === "team"
                           ? ["Nhân viên", "Quyền", "Tài khoản"]
                           : tab === "list"
-                            ? ["Tên playlist", "Số bài", "Trạng thái"]
+                            ? ["Tên danh sách phát", "Số bài", "Trạng thái"]
                             : [
                                 "Bài hát",
                                 "Thể loại",
@@ -537,7 +618,7 @@ export function CatalogAdmin() {
                                       <button
                                         onClick={() =>
                                           confirm(
-                                            "Xóa playlist “" +
+                                            "Xóa danh sách phát “" +
                                               l.name +
                                               "”? Các bài hát vẫn được giữ.",
                                             () =>
@@ -594,7 +675,9 @@ export function CatalogAdmin() {
                                     </button>
                                     <div>
                                       <strong>{t.title}</strong>
-                                      <small>{t.artist}</small>
+                                      <small>
+                                        {t.artist || "Chưa chọn tác giả"}
+                                      </small>
                                     </div>
                                   </div>
                                 </td>
@@ -723,6 +806,9 @@ export function CatalogAdmin() {
       </div>
       {modal?.kind === "music" && (
         <TrackEditor
+          artists={data.artists ?? []}
+          isArtist={artist}
+          covers={data.covers ?? []}
           storage={data.mediaStorage}
           track={modal.track}
           close={close}

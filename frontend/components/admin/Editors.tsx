@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { authFetch } from "@/services/auth";
 import {
   duration,
   readAudio,
@@ -104,11 +105,26 @@ function Form({
 }
 
 export function TrackEditor({
+  artists,
+  isArtist,
+  covers,
   storage,
   track,
   save,
   close,
-}: Actions & { track?: Track; storage: "r2" | "incomplete" | "local" }) {
+}: Actions & {
+  artists: { id: string; name: string }[];
+  isArtist: boolean;
+  covers: { name: string; url: string }[];
+  track?: Track;
+  storage: "r2" | "incomplete" | "local";
+}) {
+  const [author, chooseAuthor] = useState(
+    track?.artistId ?? (isArtist ? artists[0]?.id : ""),
+  );
+  const [artistSearch, searchArtist] = useState("");
+  const [r2Cover, selectCover] = useState("");
+  const [remote, setRemote] = useState<File>();
   const [cover, setCover] = useState<File>();
   const storedCover = track?.artworkUrl?.startsWith("/catalog/covers/");
   const [file, setFile] = useState<File>();
@@ -117,10 +133,10 @@ export function TrackEditor({
   const [busy, setBusy] = useState(false);
   const [draft, set] = useState({
     title: track?.title ?? "",
-    artist: track?.artist ?? "",
+
     genre: track?.genre ?? "",
     mood: track?.mood ?? "",
-    durationSeconds: String(track?.durationSeconds ?? ""),
+    durationSeconds: String(track?.durationSeconds || ""),
     bpm: String(track?.bpm ?? ""),
     energy: String(track?.energy ?? 3),
     rightsOwner: track?.rightsOwner ?? "",
@@ -130,14 +146,42 @@ export function TrackEditor({
     active: track?.active ?? false,
   });
   useEffect(() => {
-    if (!file) {
+    if (!track?.audioUrl?.startsWith("/catalog/audio/import-") || file) return;
+    const controller = new AbortController();
+    void authFetch(track.audioUrl.replace("/catalog/", "/admin/"), {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw Error();
+        const blob = await response.blob();
+        const type = blob.type.split("/")[1];
+        if (!controller.signal.aborted)
+          setRemote(
+            new File(
+              [blob],
+              "track." +
+                (type === "mpeg" ? "mp3" : type === "mp4" ? "m4a" : type),
+              { type: blob.type },
+            ),
+          );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setMessage(
+            "Không đọc được tệp R2. Kiểm tra lại đường dẫn và quyền truy cập.",
+          );
+      });
+    return () => controller.abort();
+  }, [track, file]);
+  useEffect(() => {
+    if (!file && !remote) {
       setPreview("");
       return;
     }
-    const src = URL.createObjectURL(file);
+    const src = URL.createObjectURL(file ?? remote!);
     setPreview(src);
     return () => URL.revokeObjectURL(src);
-  }, [file]);
+  }, [file, remote]);
   function choose(f?: File) {
     setMessage("");
     if (f && f.size > 15 * 1024 * 1024) {
@@ -154,13 +198,14 @@ export function TrackEditor({
       }));
   }
   async function analyze() {
-    if (!file) return;
+    const source = file ?? remote;
+    if (!source) return;
     setBusy(true);
     setMessage("");
     try {
       const data = await request("/ai/tag-track", "POST", {
-        fileName: file.name,
-        audioBase64: await readAudio(file),
+        fileName: source.name,
+        audioBase64: await readAudio(source),
       });
       set((old) => ({
         ...old,
@@ -192,7 +237,9 @@ export function TrackEditor({
       track ? "PUT" : "POST",
       {
         ...draft,
+        artistId: author,
         ...upload,
+        r2Cover: cover ? undefined : r2Cover,
         keepCover: storedCover && !draft.artworkUrl && !cover,
         coverBase64: cover ? await readAudio(cover) : undefined,
       },
@@ -231,7 +278,11 @@ export function TrackEditor({
               }}
             />
           </label>
-          <button type="button" disabled={!file || busy} onClick={analyze}>
+          <button
+            type="button"
+            disabled={(!file && !remote) || busy}
+            onClick={analyze}
+          >
             {busy ? "Đang phân tích…" : "✦ Gợi ý bằng AI"}
           </button>
           <small>MP3, WAV, FLAC, OGG hoặc M4A · Tối đa 15 MB</small>
@@ -250,7 +301,10 @@ export function TrackEditor({
               src={preview}
               onLoadedMetadata={(e) => {
                 const seconds = e.currentTarget.duration;
-                if (Number.isFinite(seconds))
+                if (
+                  Number.isFinite(seconds) &&
+                  (file || !track?.durationSeconds)
+                )
                   set((old) => ({
                     ...old,
                     durationSeconds: String(Math.max(1, Math.round(seconds))),
@@ -274,7 +328,44 @@ export function TrackEditor({
           )}
         <div className="ad-pair">
           {input("title", "Tên bài hát")}
-          {input("artist", "Nghệ sĩ")}
+          {isArtist ? (
+            <label>
+              Tác giả
+              <input readOnly value={artists[0]?.name ?? ""} />
+            </label>
+          ) : (
+            <div className="ad-author">
+              <label>
+                Tác giả · không bắt buộc
+                <input
+                  type="search"
+                  placeholder="Tìm tác giả"
+                  value={artistSearch}
+                  onChange={(e) => searchArtist(e.target.value)}
+                />
+              </label>
+              <select
+                aria-label="Chọn tác giả"
+                value={author}
+                onChange={(e) => chooseAuthor(e.target.value)}
+              >
+                <option value="">Để trống</option>
+                {artists
+                  .filter(
+                    (a) =>
+                      a.id === author ||
+                      a.name
+                        .toLocaleLowerCase()
+                        .includes(artistSearch.trim().toLocaleLowerCase()),
+                  )
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
           {input("genre", "Thể loại")}
           {input("mood", "Cảm xúc", { required: false, maxLength: 100 })}
           {input("durationSeconds", "Thời lượng (giây)", {
@@ -303,25 +394,46 @@ export function TrackEditor({
               onChange={(e) => setCover(e.target.files?.[0])}
             />
           </label>
+          {covers.length > 0 && (
+            <label>
+              Chọn ảnh có sẵn trên R2
+              <select
+                value={r2Cover}
+                disabled={!!cover}
+                onChange={(e) => selectCover(e.target.value)}
+              >
+                <option value="">Giữ lựa chọn hiện tại</option>
+                {covers.map((c) => (
+                  <option key={c.url} value={c.url}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {input("artworkUrl", "URL ảnh bìa", {
             required: false,
             type: "url",
             maxLength: 2048,
-            disabled: !!cover,
+            disabled: !!cover || !!r2Cover,
           })}
           {input("rightsOwner", "Chủ sở hữu quyền")}
           {input("licenseScope", "Phạm vi được phép sử dụng", {
             maxLength: 1000,
           })}
         </div>
-        <label className="ad-check">
-          <input
-            type="checkbox"
-            checked={draft.active}
-            onChange={(e) => set({ ...draft, active: e.target.checked })}
-          />
-          Công khai bài hát và cho phép phát trên MeloBiz
-        </label>
+        {isArtist ? (
+          <p>Bài hát được gửi dưới dạng bản nháp để quản trị viên duyệt.</p>
+        ) : (
+          <label className="ad-check">
+            <input
+              type="checkbox"
+              checked={draft.active}
+              onChange={(e) => set({ ...draft, active: e.target.checked })}
+            />
+            Công khai bài hát và cho phép phát trên MeloBiz
+          </label>
+        )}
       </Form>
     </Dialog>
   );
@@ -351,10 +463,10 @@ export function PlaylistEditor({
     setIds(next);
   }
   return (
-    <Dialog title={list ? "Sửa playlist" : "Tạo playlist"} close={close}>
+    <Dialog title={list ? "Sửa danh sách phát" : "Tạo danh sách phát"} close={close}>
       <Form
         close={close}
-        label="Lưu playlist"
+        label="Lưu danh sách phát"
         submit={() =>
           save(
             list ? "/playlists/" + list.id : "/playlists",
@@ -365,7 +477,7 @@ export function PlaylistEditor({
       >
         <div className="ad-pair">
           <label>
-            Tên playlist
+            Tên danh sách phát
             <input
               required
               value={name}
@@ -499,9 +611,11 @@ export function StaffEditor({
         <p>
           {role === "admin"
             ? "Toàn quyền quản lý kho nhạc và phân quyền nhân viên."
-            : role === "editor"
-              ? "Thêm, sửa, xóa bài hát và playlist. Xem thống kê."
-              : "Xem kho nhạc, nghe thử và xem thống kê."}
+            : role === "artist"
+              ? "Gửi bài hát và xem thống kê nghe nhạc của riêng mình."
+              : role === "editor"
+                ? "Thêm, sửa, xóa bài hát và danh sách phát. Xem thống kê."
+                : "Xem kho nhạc, nghe thử và xem thống kê."}
         </p>
         <small>
           Nhân viên đăng nhập bằng Google hoặc OTP với đúng email này. Hệ thống

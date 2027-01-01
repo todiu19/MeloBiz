@@ -1,3 +1,4 @@
+import { importedKey } from "../services/r2-import.js";
 import { coverName, streamObject } from "../services/r2.js";
 import { Router, type Request, type Response } from "express";
 import { query } from "../config/database.js";
@@ -9,25 +10,28 @@ export const catalogRouter = Router();
 
 catalogRouter.get("/covers/:name", async (req, res) => {
   const name = req.params.name;
-  if (!coverName.test(name)) return res.sendStatus(404);
+  const source = importedKey(name, "covers");
+  if (!source && !coverName.test(name)) return res.sendStatus(404);
   const found = await query(
     "SELECT 1 FROM tracks WHERE artwork_url=$1 AND is_active",
     ["/catalog/covers/" + name],
   );
   if (!found.rowCount) return res.sendStatus(404);
-  return streamObject(req, res, "covers/" + name);
+  return streamObject(req, res, source ?? "covers/" + name);
 });
 
 catalogRouter.get("/audio/:name", async (req, res) => {
   const name = req.params.name;
-  if (!audioName.test(name)) return res.sendStatus(404);
+  const source = importedKey(name, "music");
+  if (!source && !audioName.test(name)) return res.sendStatus(404);
   const found = await query(
     "SELECT storage_key FROM tracks WHERE storage_key IN ($1,$2) AND is_active",
     ["local:" + name, "r2:" + name],
   );
   if (!found.rowCount) return res.sendStatus(404);
   if (found.rows[0]?.storage_key === "r2:" + name)
-    return streamObject(req, res, "music/" + name);
+    return streamObject(req, res, source ?? "music/" + name);
+  if (source) return res.sendStatus(404);
   res.sendFile(name, {
     root: audioDir,
     cacheControl: false,
@@ -45,11 +49,20 @@ catalogRouter.post(
     message: "Quá nhiều lượt phát.",
   }),
   async (req, res) => {
+    const seconds = req.body?.seconds ?? 0;
+    const play = req.body?.continuation === true ? 0 : 1;
+    if (
+      !Number.isInteger(seconds) ||
+      seconds < 0 ||
+      seconds > 30 ||
+      (!play && !seconds)
+    )
+      return res.sendStatus(400);
     const result = await query(
-      `INSERT INTO catalog_web_plays(track_id,plays)
-    SELECT id,1 FROM tracks WHERE slug=$1 AND is_active
-    ON CONFLICT (track_id,day) DO UPDATE SET plays=catalog_web_plays.plays+1`,
-      [req.params.slug],
+      `INSERT INTO catalog_web_plays(track_id,plays,seconds_played)
+    SELECT id,$2,$3 FROM tracks WHERE slug=$1 AND is_active
+    ON CONFLICT (track_id,day) DO UPDATE SET plays=catalog_web_plays.plays+EXCLUDED.plays,seconds_played=catalog_web_plays.seconds_played+EXCLUDED.seconds_played`,
+      [req.params.slug, play, seconds],
     );
     res.sendStatus(result.rowCount ? 204 : 404);
   },
@@ -131,7 +144,7 @@ catalogRouter.get("/tracks", async (_request: Request, response: Response) => {
     data: result.rows.map((row) => ({
       id: row.slug || row.id,
       title: row.title,
-      artist: row.artist_name ?? "Melo Collective",
+      artist: row.artist_name ?? "",
       duration: formatDuration(row.duration_seconds),
       durationSeconds: row.duration_seconds,
       genre: row.genre_name ?? "Ambient",

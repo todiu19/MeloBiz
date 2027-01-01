@@ -12,6 +12,8 @@ createdb melobiz
 psql -d melobiz -f backend/database/schema.sql
 ```
 
+Với PostgreSQL đã có schema cũ, áp dụng `psql -v ON_ERROR_STOP=1 -d melobiz -f backend/database/migrations/008_personal_music.sql` sau migration 006 và 007 trước khi khởi động backend.
+
 Nếu chạy Docker, xem [hướng dẫn triển khai](../deploy/README.md). Compose truyền trực tiếp thông tin kết nối vào backend.
 
 Nếu chạy bằng npm, tạo hai file khi chưa có sẵn.

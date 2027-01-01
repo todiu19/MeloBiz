@@ -24,6 +24,13 @@ export function audioUrl(key: string) {
   return /^https?:\/\//i.test(key) ? key : null;
 }
 
+export function audioMime(name: string) {
+  const ext = path.extname(name);
+  if (ext === ".mp3") return "audio/mpeg";
+  if (ext === ".m4a") return "audio/mp4";
+  return "audio/" + ext.slice(1);
+}
+
 export async function storeAudio(fileName: string, base64: string) {
   const ext = path.extname(fileName).toLowerCase();
   const data = Buffer.from(base64, "base64");
@@ -45,11 +52,7 @@ export async function storeAudio(fileName: string, base64: string) {
     );
   const name = randomUUID() + ext;
   if (useR2) {
-    const mime =
-      ({ ".mp3": "audio/mpeg", ".m4a": "audio/mp4" } as Record<string, string>)[
-        ext
-      ] ?? "audio/" + ext.slice(1);
-    await putObject("music/" + name, data, mime);
+    await putObject("music/" + name, data, audioMime(name));
     return "r2:" + name;
   }
   await mkdir(audioDir, { recursive: true });

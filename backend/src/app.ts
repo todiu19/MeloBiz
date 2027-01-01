@@ -1,3 +1,4 @@
+import { personal } from "./routes/personal-playlists.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import express from "express";
@@ -67,6 +68,7 @@ app.get("/health", async (_request, response) => {
 
 app.use("/api/v1/licenses", licenseRouter);
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/account/playlists", personal);
 app.use("/api/v1/account", accountRouter);
 app.use("/api/v1/catalog", catalogRouter);
 app.use("/api/v1/ai", chatbotRouter);

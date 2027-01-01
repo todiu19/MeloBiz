@@ -1,6 +1,13 @@
 "use client";
 
 import "@/styles/music-app.css";
+import {
+  ListEditor,
+  listsApi,
+  personalCard,
+  type EditList,
+} from "./PersonalLists";
+import { useListening } from "./useListening";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccountWorkspace } from "@/components/app/AccountWorkspace";
 import { AiPlaylistPlanner } from "@/components/app/AiPlaylistPlanner";
@@ -42,7 +49,7 @@ const HISTORY_STORAGE_KEY = "melobiz_play_history";
 
 const navigation: Array<{ id: AppView; icon: string; label: string }> = [
   { id: "discover", icon: "✦", label: "Khám phá" },
-  { id: "ai-planner", icon: "◈", label: "AI Lên lịch" },
+  { id: "ai-planner", icon: "◈", label: "Lên lịch bằng AI" },
   { id: "tracks", icon: "♫", label: "Bài hát" },
   { id: "playlists", icon: "▤", label: "Danh sách phát" },
   { id: "artists", icon: "◉", label: "Nghệ sĩ" },
@@ -106,12 +113,7 @@ function Cover({
   );
 }
 
-export function MusicApp({
-  page = "player",
-}: {
-  page?: "player" | "account";
-}) {
-  const countedTrack = useRef<string | null>(null);
+export function MusicApp({ page = "player" }: { page?: "player" | "account" }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [userLoading, setUserLoading] = useState(true);
@@ -128,6 +130,42 @@ export function MusicApp({
     useState<MusicPlaylist | null>(null);
 
   const [currentTrack, setCurrentTrack] = useState<MusicTrack>(musicTracks[0]);
+  const listening = useListening(currentTrack.id);
+  const [listNotice, setListNotice] = useState("");
+  useEffect(() => {
+    if (listNotice) {
+      const timer = setTimeout(() => setListNotice(""), 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [listNotice]);
+  const [mine, setMine] = useState<MusicPlaylist[]>([]);
+  const [editing, editList] = useState<EditList>();
+  const [listError, setListError] = useState("");
+  const privateList = mine.find((l) => l.id === selectedPlaylist?.id);
+  const [published, setPublished] = useState(false);
+  useEffect(() => {
+    let stopped = false;
+    setMine([]);
+    if (user)
+      void listsApi()
+        .then((rows) => {
+          if (!stopped)
+            setMine(rows.map((l: MusicPlaylist) => personalCard(l, tracks)));
+        })
+        .catch((e) => {
+          if (!stopped) setListError(e.message);
+        });
+    return () => {
+      stopped = true;
+    };
+  }, [user?.id]);
+  function chooseList(l: MusicPlaylist) {
+    setMoodFilter("all");
+    setGenreFilter("all");
+    setQuery("");
+    setSelectedPlaylist(l);
+    document.querySelector(".music-scroll")?.scrollTo(0, 0);
+  }
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [volume, setVolume] = useState(72);
@@ -179,15 +217,21 @@ export function MusicApp({
         if (Array.isArray(apiTracks) && apiTracks.length > 0) {
           const mapped = apiTracks.map((item, idx) => ({
             ...item,
-            audioUrl: item.audioUrl?.startsWith("/catalog/audio/") ? apiUrl + item.audioUrl : item.audioUrl,
+            audioUrl: item.audioUrl?.startsWith("/catalog/audio/")
+              ? apiUrl + item.audioUrl
+              : item.audioUrl,
             cover: item.artworkUrl
               ? `url(${item.artworkUrl.startsWith("/catalog/covers/") ? apiUrl + item.artworkUrl : item.artworkUrl}) center/cover`
               : FALLBACK_COVERS[idx % FALLBACK_COVERS.length],
           }));
           setTracks(mapped);
+          setPublished(true);
           setCurrentTrack(mapped[0]);
         }
-        if (Array.isArray(apiPlaylists) && (apiPlaylists.length > 0 || apiTracks?.length)) {
+        if (
+          Array.isArray(apiPlaylists) &&
+          (apiPlaylists.length > 0 || apiTracks?.length)
+        ) {
           setPlaylists(
             apiPlaylists.map((item, idx) => ({
               ...item,
@@ -258,7 +302,9 @@ export function MusicApp({
 
   const visibleTracks = useMemo(() => {
     let source = selectedPlaylist
-      ? selectedPlaylist.trackIds.map(id => tracks.find(t => t.id === id)).filter((t): t is MusicTrack => Boolean(t))
+      ? selectedPlaylist.trackIds
+          .map((id) => tracks.find((t) => t.id === id))
+          .filter((t): t is MusicTrack => Boolean(t))
       : tracks;
 
     if (!selectedPlaylist) {
@@ -316,6 +362,7 @@ export function MusicApp({
   }
 
   function playTrack(track: MusicTrack) {
+    if (track.id === currentTrack.id) listening.reset();
     setCurrentTrack(track);
     setProgress(0);
     setPlaying(true);
@@ -372,6 +419,9 @@ export function MusicApp({
       window.location.href = `/app?view=${nextView}`;
       return;
     }
+    setQuery("");
+    setMoodFilter("all");
+    setGenreFilter("all");
     setView(nextView);
     setSelectedPlaylist(null);
     setGroupFilter(null);
@@ -416,9 +466,11 @@ export function MusicApp({
     <main className="music-app">
       {currentTrack.audioUrl && (
         <audio
-          onLoadStart={() => { countedTrack.current = null; }}
+          onPause={listening.finish}
+          onSeeking={(e) => listening.seek(e.currentTarget)}
+          onSeeked={(e) => listening.seek(e.currentTarget)}
           onEnded={() => {
-            countedTrack.current = null;
+            listening.reset();
             if (repeat) {
               if (audioRef.current) {
                 audioRef.current.currentTime = 0;
@@ -430,18 +482,7 @@ export function MusicApp({
           }}
           onTimeUpdate={(event) => {
             const el = event.currentTarget;
-            if (!el.paused && !el.seeking && countedTrack.current !== currentTrack.id && el.duration > 0) {
-              let played = 0;
-              for (let i = 0; i < el.played.length; i++) {
-                played += el.played.end(i) - el.played.start(i);
-              }
-              if (played >= Math.min(5, el.duration / 2)) {
-                countedTrack.current = currentTrack.id;
-                void fetch(`${apiUrl}/catalog/tracks/${encodeURIComponent(currentTrack.id)}/play`, {
-                  method: "POST", keepalive: true,
-                }).catch(() => {});
-              }
-            }
+            listening.tick(el);
             if (el.duration) {
               setProgress((el.currentTime / el.duration) * 100);
             }
@@ -472,7 +513,12 @@ export function MusicApp({
           ))}
         </nav>
         <div className="sidebar-secondary">
-          {user?.canManageCatalog && <a href="/admin"><span>♫</span><strong>Quản trị nhạc</strong></a>}
+          {user?.canManageCatalog && (
+            <a href="/admin">
+              <span>♫</span>
+              <strong>Quản trị nhạc</strong>
+            </a>
+          )}
           <a href="/">
             <span>ⓘ</span>
             <div>
@@ -490,7 +536,8 @@ export function MusicApp({
           <small>{user ? "ĐANG PHÁT CHO" : "CHẾ ĐỘ KHÁCH"}</small>
           <strong>{user?.businessName ?? "Nghe thử MeloBiz"}</strong>
           <a href={user ? "/tai-khoan" : "/dang-nhap"}>
-            {user ? "Quản lý tài khoản" : "Đăng nhập để đồng bộ"} <span>↗</span>
+            {user ? "Quản lý tài khoản" : "Đăng nhập để đồng bộ"}{" "}
+            <span>↗</span>
           </a>
         </div>
       </aside>
@@ -566,7 +613,7 @@ export function MusicApp({
                     </button>
                   </div>
                   <div className="hero-now">
-                    <small>MOOD HIỆN TẠI</small>
+                    <small>CẢM XÚC HIỆN TẠI</small>
                     <strong>{currentTrack.mood}</strong>
                     <div>
                       {Array.from({ length: 24 }).map((_, index) => (
@@ -580,10 +627,66 @@ export function MusicApp({
                 </section>
               )}
 
+              {view === "playlists" && !selectedPlaylist && (
+                <section className="ml-home">
+                  <div className="app-section-head">
+                    <div>
+                      <span>CHỈ MÌNH TÔI</span>
+                      <h2>Danh sách của tôi</h2>
+                    </div>
+                    {user ? (
+                      <button
+                        className="ml-primary"
+                        onClick={() => editList({})}
+                      >
+                        ＋ Tạo danh sách
+                      </button>
+                    ) : (
+                      <a href="/dang-nhap">Đăng nhập để tạo danh sách</a>
+                    )}
+                  </div>
+                  {listError && <p role="alert">{listError}</p>}
+                  {user && !mine.length && !listError && (
+                    <p>
+                      Tạo danh sách đầu tiên và chọn các bài hát bạn muốn nghe
+                      cùng nhau.
+                    </p>
+                  )}
+                  <div className="playlist-grid-app">
+                    {mine.map((l) => {
+                      const card = personalCard(l, tracks);
+                      return (
+                        <button
+                          className="playlist-card-app"
+                          key={l.id}
+                          onClick={() => chooseList(card)}
+                        >
+                          <Cover label={l.title} value={card.cover} />
+                          <strong>{l.title}</strong>
+                          <span>{card.subtitle} · Riêng tư</span>
+                          <i>▶</i>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+              {selectedPlaylist && (
+                <button
+                  className="ml-back"
+                  onClick={() => setSelectedPlaylist(null)}
+                >
+                  ← Quay lại
+                </button>
+              )}
               {selectedPlaylist && (
                 <section
                   className="playlist-detail"
-                  style={{ background: selectedPlaylist.cover }}
+                  style={{
+                    background:
+                      "linear-gradient(100deg,#1a161350,#1a1613db)," +
+                      selectedPlaylist.cover,
+                  }}
                 >
                   <Cover
                     label={selectedPlaylist.title}
@@ -594,6 +697,7 @@ export function MusicApp({
                     <h1>{selectedPlaylist.title}</h1>
                     <p>{selectedPlaylist.description}</p>
                     <button
+                      disabled={!visibleTracks.length}
                       onClick={() =>
                         visibleTracks[0] && playTrack(visibleTracks[0])
                       }
@@ -601,15 +705,24 @@ export function MusicApp({
                     >
                       ▶ Phát tất cả
                     </button>
-                    <button
-                      className="soft"
-                      onClick={() => toggleSavePlaylist(selectedPlaylist.id)}
-                      type="button"
-                    >
-                      {savedPlaylistIds.includes(selectedPlaylist.id)
-                        ? "✓ Đã lưu"
-                        : "＋ Lưu"}
-                    </button>
+                    {privateList ? (
+                      <button
+                        className="soft"
+                        onClick={() => editList({ list: privateList })}
+                      >
+                        Chỉnh sửa danh sách
+                      </button>
+                    ) : (
+                      <button
+                        className="soft"
+                        onClick={() => toggleSavePlaylist(selectedPlaylist.id)}
+                        type="button"
+                      >
+                        {savedPlaylistIds.includes(selectedPlaylist.id)
+                          ? "✓ Đã lưu"
+                          : "＋ Lưu"}
+                      </button>
+                    )}
                   </div>
                 </section>
               )}
@@ -657,9 +770,7 @@ export function MusicApp({
                             : "ĐƯỢC BIÊN TẬP CHO BẠN"}
                         </span>
                         <h2>
-                          {view === "discover"
-                            ? "Playlist cho hôm nay"
-                            : pageTitle}
+                          {view === "discover" ? "Gợi ý hôm nay" : pageTitle}
                         </h2>
                       </div>
                       {view !== "playlists" && (
@@ -673,8 +784,9 @@ export function MusicApp({
                     </div>
                     {visiblePlaylists.length === 0 ? (
                       <div className="empty-tracks">
-                        Chưa có playlist đã lưu. Bấm “＋ Lưu” trong một playlist
-                        để thêm vào thư viện.
+                        {view === "library"
+                          ? "Nhấn Lưu trên một danh sách để thêm vào thư viện."
+                          : "Chưa có danh sách do MeloBiz biên tập."}
                       </div>
                     ) : (
                       <div className="playlist-grid-app">
@@ -682,7 +794,7 @@ export function MusicApp({
                           <button
                             className="playlist-card-app"
                             key={playlist.id}
-                            onClick={() => setSelectedPlaylist(playlist)}
+                            onClick={() => chooseList(playlist)}
                             type="button"
                           >
                             <Cover
@@ -699,117 +811,162 @@ export function MusicApp({
                   </section>
                 )}
 
-              <section className="track-section-app">
-                <div className="app-section-head">
-                  <div>
-                    <span>
-                      {selectedPlaylist
-                        ? "TRONG PLAYLIST"
-                        : view === "history"
-                          ? "NGHE GẦN ĐÂY"
-                          : view === "library"
-                            ? "BÀI HÁT YÊU THÍCH"
-                            : "THƯ VIỆN MELOBIZ"}
-                    </span>
-                    <h2>
-                      {selectedPlaylist
-                        ? "Danh sách bài hát"
-                        : view === "discover"
-                          ? "Đang được yêu thích"
-                          : pageTitle}
-                    </h2>
-                  </div>
-                  <div className="track-filters">
-                    <select
-                      aria-label="Lọc theo mood"
-                      onChange={(event) => setMoodFilter(event.target.value)}
-                      value={moodFilter}
-                    >
-                      <option value="all">Tất cả mood</option>
-                      {moods.map((mood) => (
-                        <option key={mood} value={mood}>
-                          {mood}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Lọc theo thể loại"
-                      onChange={(event) => setGenreFilter(event.target.value)}
-                      value={genreFilter}
-                    >
-                      <option value="all">Tất cả thể loại</option>
-                      {genres.map((genre) => (
-                        <option key={genre} value={genre}>
-                          {genre}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="track-list-app">
-                  <div className="track-list-head">
-                    <span>#</span>
-                    <span>BÀI HÁT</span>
-                    <span>THỂ LOẠI</span>
-                    <span>MOOD</span>
-                    <span>THỜI LƯỢNG</span>
-                    <span />
-                  </div>
-                  {visibleTracks.map((track, index) => (
-                    <button
-                      className={
-                        currentTrack.id === track.id
-                          ? "track-row active"
-                          : "track-row"
-                      }
-                      key={track.id}
-                      onClick={() => playTrack(track)}
-                      type="button"
-                    >
-                      <span className="track-index">
-                        {currentTrack.id === track.id && playing
-                          ? "▮▮"
-                          : String(index + 1).padStart(2, "0")}
-                      </span>
-                      <span className="track-main">
-                        <Cover label={track.title} small value={track.cover} />
-                        <span>
-                          <strong>{track.title}</strong>
-                          <small>{track.artist}</small>
-                        </span>
-                      </span>
+              {(view !== "playlists" || selectedPlaylist) && (
+                <section className="track-section-app">
+                  <div className="app-section-head">
+                    <div>
                       <span>
-                        <i className="track-tag">{track.genre}</i>
+                        {selectedPlaylist
+                          ? "TRONG DANH SÁCH"
+                          : view === "history"
+                            ? "NGHE GẦN ĐÂY"
+                            : view === "library"
+                              ? "BÀI HÁT YÊU THÍCH"
+                              : "THƯ VIỆN MELOBIZ"}
                       </span>
-                      <span>{track.mood}</span>
-                      <span>{track.duration}</span>
-                      <span
-                        className={`track-more${likedIds.includes(track.id) ? " liked" : ""}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          toggleLike(track.id);
-                        }}
-                      >
-                        {likedIds.includes(track.id) ? "♥" : "♡"}
-                      </span>
-                    </button>
-                  ))}
-                  {visibleTracks.length === 0 && (
-                    <div className="empty-tracks">
-                      {view === "history"
-                        ? "Chưa có lịch sử phát. Hãy chọn một bài hát để bắt đầu."
-                        : view === "library"
-                          ? "Chưa có bài hát yêu thích. Nhấn biểu tượng ♡ cạnh bài hát để lưu."
-                          : "Không tìm thấy bài hát phù hợp."}
+                      <h2>
+                        {selectedPlaylist
+                          ? "Danh sách bài hát"
+                          : view === "discover"
+                            ? "Đang được yêu thích"
+                            : pageTitle}
+                      </h2>
                     </div>
-                  )}
-                </div>
-              </section>
+                    <div className="track-filters">
+                      <select
+                        aria-label="Lọc theo cảm xúc"
+                        onChange={(event) => setMoodFilter(event.target.value)}
+                        value={moodFilter}
+                      >
+                        <option value="all">Tất cả cảm xúc</option>
+                        {moods.map((mood) => (
+                          <option key={mood} value={mood}>
+                            {mood}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Lọc theo thể loại"
+                        onChange={(event) => setGenreFilter(event.target.value)}
+                        value={genreFilter}
+                      >
+                        <option value="all">Tất cả thể loại</option>
+                        {genres.map((genre) => (
+                          <option key={genre} value={genre}>
+                            {genre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="track-list-app">
+                    <div className="track-list-head">
+                      <span>#</span>
+                      <span>BÀI HÁT</span>
+                      <span>THỂ LOẠI</span>
+                      <span>CẢM XÚC</span>
+                      <span>THỜI LƯỢNG</span>
+                      <span />
+                    </div>
+                    {visibleTracks.map((track, index) => (
+                      <div className="ml-track" key={track.id}>
+                        <button
+                          className={
+                            currentTrack.id === track.id
+                              ? "track-row active"
+                              : "track-row"
+                          }
+                          key={track.id}
+                          onClick={() => playTrack(track)}
+                          type="button"
+                        >
+                          <span className="track-index">
+                            {currentTrack.id === track.id && playing
+                              ? "▮▮"
+                              : String(index + 1).padStart(2, "0")}
+                          </span>
+                          <span className="track-main">
+                            <Cover
+                              label={track.title}
+                              small
+                              value={track.cover}
+                            />
+                            <span>
+                              <strong>{track.title}</strong>
+                              <small>{track.artist}</small>
+                            </span>
+                          </span>
+                          <span>
+                            <i className="track-tag">{track.genre}</i>
+                          </span>
+                          <span>{track.mood}</span>
+                          <span>{track.duration}</span>
+                          <span
+                            className={`track-more${likedIds.includes(track.id) ? " liked" : ""}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleLike(track.id);
+                            }}
+                          >
+                            {likedIds.includes(track.id) ? "♥" : "♡"}
+                          </span>
+                        </button>
+                        {published && user && (
+                          <button
+                            className="ml-add"
+                            title="Thêm vào danh sách"
+                            aria-label={"Thêm vào danh sách: " + track.title}
+                            onClick={() => editList({ song: track })}
+                          >
+                            ＋
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {visibleTracks.length === 0 && (
+                      <div className="empty-tracks">
+                        {view === "history"
+                          ? "Chưa có lịch sử phát. Hãy chọn một bài hát để bắt đầu."
+                          : view === "library"
+                            ? "Chưa có bài hát yêu thích. Nhấn biểu tượng ♡ cạnh bài hát để lưu."
+                            : "Không tìm thấy bài hát phù hợp."}
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
             </>
           )}
         </div>
       </section>
 
+      {listNotice && (
+        <div className="ml-notice" role="status">
+          {listNotice}
+        </div>
+      )}
+      {editing && user && (
+        <ListEditor
+          edit={editing}
+          lists={mine}
+          tracks={published ? tracks : []}
+          close={() => editList(undefined)}
+          onSaved={(list, removed) => {
+            const card = personalCard(list, tracks);
+            setMine((old) => [
+              ...(removed ? [] : [card]),
+              ...old.filter((l) => l.id !== list.id),
+            ]);
+            if (removed) setSelectedPlaylist(null);
+            else if (!editing.song || privateList?.id === list.id)
+              chooseList(card);
+            setListNotice(
+              removed ? "Đã xóa danh sách" : "Đã lưu “" + list.title + "”",
+            );
+            editList(undefined);
+          }}
+        />
+      )}
       <div className="music-player">
         <div className="player-track">
           <Cover label={currentTrack.title} small value={currentTrack.cover} />
@@ -817,7 +974,7 @@ export function MusicApp({
             <strong>{currentTrack.title}</strong>
             <small>
               {currentTrack.artist}
-              {!currentTrack.audioUrl ? " · Demo preview" : ""}
+              {!currentTrack.audioUrl ? " · Bản nghe thử" : ""}
             </small>
           </span>
           <button

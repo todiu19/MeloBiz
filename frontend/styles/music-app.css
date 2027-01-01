@@ -197,7 +197,11 @@
   min-width: 0;
   overflow: hidden;
   background:
-    radial-gradient(circle at 72% -20%, rgba(181, 118, 76, 0.11), transparent 30rem),
+    radial-gradient(
+      circle at 72% -20%,
+      rgba(181, 118, 76, 0.11),
+      transparent 30rem
+    ),
     var(--app-bg);
 }
 
@@ -310,7 +314,12 @@
   border: 1px solid rgba(255, 246, 232, 0.08);
   border-radius: 23px;
   background:
-    linear-gradient(90deg, rgba(48, 31, 23, 0.98) 0%, rgba(54, 34, 25, 0.84) 42%, rgba(35, 25, 20, 0.22) 100%),
+    linear-gradient(
+      90deg,
+      rgba(48, 31, 23, 0.98) 0%,
+      rgba(54, 34, 25, 0.84) 42%,
+      rgba(35, 25, 20, 0.22) 100%
+    ),
     url("/images/cafe-hero-warm.png") right 48% center / 58% auto no-repeat,
     #3a281f;
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.22);
@@ -580,7 +589,9 @@
 .track-list-head,
 .track-row {
   display: grid;
-  grid-template-columns: 40px minmax(260px, 1.7fr) minmax(90px, 0.7fr) minmax(90px, 0.7fr) 75px 34px;
+  grid-template-columns:
+    40px minmax(260px, 1.7fr) minmax(90px, 0.7fr) minmax(90px, 0.7fr)
+    75px 34px;
   align-items: center;
   gap: 12px;
 }
@@ -722,7 +733,10 @@
   z-index: 5;
   display: grid;
   grid-column: 2;
-  grid-template-columns: minmax(220px, 0.8fr) minmax(320px, 1.2fr) minmax(180px, 0.8fr);
+  grid-template-columns: minmax(220px, 0.8fr) minmax(320px, 1.2fr) minmax(
+      180px,
+      0.8fr
+    );
   align-items: center;
   gap: 24px;
   padding: 0 28px;
@@ -852,7 +866,11 @@
 }
 
 .account-scroll {
-  background: radial-gradient(circle at 82% 8%, rgba(203, 139, 91, 0.09), transparent 25rem);
+  background: radial-gradient(
+    circle at 82% 8%,
+    rgba(203, 139, 91, 0.09),
+    transparent 25rem
+  );
 }
 
 .player-account {
@@ -1751,5 +1769,274 @@
 @media (max-width: 720px) {
   .ai-planner-row {
     grid-template-columns: 1fr;
+  }
+}
+
+.music-app .track-main strong,
+.music-app .playlist-card-app strong {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.music-app
+  :is(
+    .track-main small,
+    .track-tag,
+    .track-row,
+    .track-more,
+    .playlist-card-app > span,
+    .player-track small
+  ) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.music-app
+  :is(
+    .track-list-head,
+    .app-section-head span,
+    .track-index,
+    .music-player label small
+  ) {
+  font-size: 11px;
+  color: #bbaea2;
+  letter-spacing: 0.035em;
+}
+.music-app .app-section-head {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.music-app .app-section-head h2 {
+  font-size: clamp(22px, 2.2vw, 31px);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.music-app .app-section-head button {
+  font-size: 13px;
+}
+.ml-home {
+  margin: 8px 0 36px;
+}
+.ml-home p,
+.ml-home a,
+.ml-modal small {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #cbbfb3;
+}
+.ml-track {
+  position: relative;
+  border-bottom: 1px solid var(--app-line);
+}
+.ml-track .track-row {
+  border: 0;
+  padding-right: 52px;
+  grid-template-columns:
+    30px minmax(0, 1.7fr) minmax(72px, 0.7fr) minmax(72px, 0.7fr)
+    55px 30px;
+}
+.ml-track .ml-add,
+.music-app .ml-back,
+.ml-modal button {
+  background: transparent;
+  border: 0;
+  color: var(--app-accent);
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 9px;
+}
+.ml-track .ml-add {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 20px;
+}
+.ml-track .ml-add:hover,
+.ml-modal button:hover {
+  background: var(--app-panel-2);
+}
+.music-app .ml-back {
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+.ml-modal {
+  background: #211d1a;
+  color: var(--app-text);
+  width: min(94vw, 540px);
+  border: 1px solid #51443c;
+  border-radius: 20px;
+  padding: 0;
+  max-height: 90dvh;
+  box-shadow: 0 24px 90px #0008;
+}
+.ml-modal::backdrop {
+  background: #0b0807bb;
+  backdrop-filter: blur(4px);
+}
+.ml-modal form {
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+}
+.ml-modal :is(.ml-head, .ml-actions),
+.ml-choices > div,
+.ml-choices label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.ml-modal h2 {
+  margin: 4px 0;
+  font-size: 21px;
+  line-height: 1.4;
+}
+.ml-modal .ml-head button {
+  font-size: 25px;
+}
+.ml-modal form > label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.ml-modal input:not([type="checkbox"]),
+.ml-modal select {
+  width: 100%;
+  min-width: 0;
+  padding: 11px;
+  border-radius: 10px;
+  color: inherit;
+  background: #171412;
+  border: 1px solid #51443c;
+  font: inherit;
+}
+.ml-choices {
+  max-height: 31vh;
+  overflow: auto;
+}
+.ml-choices > div {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--app-line);
+}
+.ml-choices label {
+  flex: 1;
+  justify-content: flex-start;
+  cursor: pointer;
+  font-size: 14px;
+}
+.ml-choices input {
+  width: 18px;
+  height: 18px;
+  accent-color: #dfaa75;
+}
+.ml-choices small {
+  display: block;
+}
+.music-app button.ml-primary {
+  padding: 11px 16px;
+  font-weight: 600;
+  background: #edbd89;
+  color: #281d16;
+  border-radius: 24px;
+  border: none;
+  cursor: pointer;
+}
+.ml-modal button.ml-primary {
+  margin-left: auto;
+}
+.ml-modal button:disabled {
+  opacity: 0.5;
+}
+@media (max-width: 850px) {
+  .ml-track .track-row {
+    grid-template-columns: 22px minmax(0, 1fr) 44px;
+    gap: 7px;
+    padding-left: 9px;
+  }
+  .ml-track .track-row > span:is(:nth-child(3), :nth-child(4), :nth-child(6)) {
+    display: none;
+  }
+  .ml-modal form {
+    padding: 16px;
+  }
+  .playlist-detail button {
+    margin: 6px 0;
+    white-space: normal;
+  }
+}
+.ml-notice {
+  position: fixed;
+  z-index: 20;
+  bottom: 110px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #ffe0ba;
+  color: #34251e;
+  box-shadow: 0 6px 24px #0003;
+  font-size: 14px;
+}
+.music-app .music-sidebar nav button,
+.music-app .music-search input,
+.music-app .player-track strong {
+  font-size: 14px;
+}
+.music-app .track-list-head {
+  padding-right: 52px;
+  grid-template-columns:
+    30px minmax(0, 1.7fr) minmax(72px, 0.7fr) minmax(72px, 0.7fr)
+    55px 30px;
+}
+.music-app .track-list-head span {
+  white-space: nowrap;
+}
+.music-app .playlist-detail button {
+  font-size: 13px;
+}
+.music-app .playlist-detail h1,
+.music-app .ml-modal span {
+  overflow-wrap: anywhere;
+}
+.ml-modal form > * {
+  min-width: 0;
+}
+@media (max-width: 850px) {
+  .music-app .track-list-head {
+    display: none;
+  }
+}
+
+.music-app .playlist-detail h1 {
+  font-size: clamp(26px, 4vw, 48px);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.music-app .playlist-detail p,
+.music-app .track-filters select {
+  font-size: 13px;
+}
+.music-app .playlist-detail > div > span,
+.music-app .sidebar-secondary a,
+.music-app .sidebar-business small {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.music-app .playlist-detail > div {
+  min-width: 0;
+}
+.music-app .playlist-detail button {
+  margin-bottom: 6px;
+}
+.music-app .ml-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 580px) {
+  .music-app .playlist-detail {
+    padding: 16px;
+    grid-template-columns: 1fr;
+  }
+  .music-app .playlist-detail > .music-cover {
+    height: 85px;
+    width: 85px;
   }
 }

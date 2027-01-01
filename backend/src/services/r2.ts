@@ -29,10 +29,21 @@ const client =
 export const mediaStorage = client ? "r2" : useR2 ? "incomplete" : "local";
 export const coverName = /^[a-f0-9-]{36}\.(jpg|png|webp)$/;
 
-async function request(key: string, init: RequestInit) {
+export async function listPage(token: string) {
+  const params = new URLSearchParams({
+    "list-type": "2",
+    "encoding-type": "url",
+  });
+  if (token) params.set("continuation-token", token);
+  const result = await request("", { method: "GET" }, "?" + params);
+  if (!result.ok) throw new Error("R2 list " + result.status);
+  return result.text();
+}
+
+async function request(key: string, init: RequestInit, search = "") {
   if (!client) throw new Error("Thiếu cấu hình Cloudflare R2.");
   return client.fetch(
-    `https://${account}.r2.cloudflarestorage.com/${bucket}/${key}`,
+    `https://${account}.r2.cloudflarestorage.com/${bucket}${key ? "/" + key.split("/").map(encodeURIComponent).join("/") : ""}${search}`,
     {
       ...init,
       redirect: "error",
@@ -48,6 +59,29 @@ export async function upload(key: string, data: Buffer, mime: string) {
     headers: { "Content-Type": mime },
   });
   if (!res.ok) throw new Error("R2 upload " + res.status);
+}
+
+// A retry may find an object uploaded just before a previous process stopped.
+export async function copyAndVerify(key: string, data: Buffer, mime: string) {
+  const put = await request(key, {
+    method: "PUT",
+    body: new Uint8Array(data),
+    headers: { "Content-Type": mime, "If-None-Match": "*" },
+  });
+  await put.body?.cancel();
+  if (!put.ok && put.status !== 412) throw new Error("R2 PUT " + put.status);
+
+  const get = await request(key, { method: "GET" });
+  if (
+    get.status !== 200 ||
+    get.headers.get("content-length") !== String(data.length)
+  ) {
+    await get.body?.cancel();
+    throw new Error("R2 GET " + get.status + " hoặc sai kích thước");
+  }
+  if (!data.equals(Buffer.from(await get.arrayBuffer()))) {
+    throw new Error("Nội dung trên R2 khác bản local");
+  }
 }
 
 export async function discardObject(key: string) {
@@ -82,6 +116,20 @@ export async function streamObject(req: Request, res: Response, key: string) {
     const value = upstream.headers.get(header);
     if (value) res.set(header, value);
   }
+  const mime: Record<string, string> = {
+    mp3: "audio/mpeg",
+    wav: "audio/wav",
+    ogg: "audio/ogg",
+    flac: "audio/flac",
+    m4a: "audio/mp4",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+  };
+  const type = mime[key.split(".").pop()!.toLowerCase()];
+  if (type) res.set("Content-Type", type);
+  res.set("X-Content-Type-Options", "nosniff");
   res.status(upstream.status);
   if (!upstream.body) return res.end();
   await pipeline(

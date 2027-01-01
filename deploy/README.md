@@ -54,7 +54,7 @@ Nếu chỉ có Docker, thay lệnh Node ở trên bằng `docker run --rm -u "$
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | OAuth client của ứng dụng |
 | R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY | Khóa truy cập bucket R2 riêng tư, giới hạn quyền đọc và ghi trong bucket |
 
-Đăng ký redirect URI `https://music.example.com/api/v1/auth/google/callback` với Google. Khi thử local dùng `http://localhost:8080/api/v1/auth/google/callback`. Kiểm tra ít nhất một cách đăng nhập trước khi mở cho khách. Nếu chưa cấu hình R2, tệp nhạc mới lưu vào volume uploads, ảnh bìa dùng URL. Không sao chép .env local lên VPS. Compose lấy mật khẩu DB và khóa JWT từ .env ở gốc. Lưu bản sao các khóa ở nơi riêng tư.
+Đăng ký redirect URI `https://music.example.com/api/v1/auth/google/callback` với Google. Khi thử local dùng `http://localhost:8080/api/v1/auth/google/callback`. Kiểm tra ít nhất một cách đăng nhập trước khi mở cho khách. Khi cấu hình đủ R2, backend tự sao chép và xác minh nhạc local có trong database lúc khởi động. Nếu muốn hoãn chuyển, đặt `R2_MIGRATE_LOCAL=false` trong `backend/.env`. Nếu chưa cấu hình R2, tệp nhạc mới lưu vào volume uploads, ảnh bìa dùng URL. Không sao chép .env local lên VPS. Compose lấy mật khẩu DB và khóa JWT từ .env ở gốc. Lưu bản sao các khóa ở nơi riêng tư.
 
 6. Nếu muốn chuyển dữ liệu thật, khôi phục bản sao PostgreSQL theo mục dưới trước lần chạy toàn bộ đầu tiên. Nếu bỏ qua, ứng dụng tạo database mới từ schema SQL và tắt seed demo.
 
@@ -88,7 +88,7 @@ docker compose exec -T postgres pg_restore -U melobiz -d melobiz --single-transa
 docker compose up -d --build
 ```
 
-Sao lưu thêm backend/knowledge, trọng số Tagger, tệp trong volume uploads nếu có, dữ liệu R2 và các volume quan trọng. Neo4j được dựng lại từ tài liệu và PostgreSQL. Thay đổi thủ công trên đồ thị cần sao lưu riêng. Redis mới không giữ OTP cũ. Các migration 006 và 007 chạy được nhiều lần trên schema hiện hành. Trước khi cập nhật, kiểm tra migration mới. Dừng bằng `docker compose stop`. Tránh `docker compose down -v` vì lệnh này xóa volume.
+Sao lưu thêm backend/knowledge, trọng số Tagger, tệp trong volume uploads nếu có, dữ liệu R2 và các volume quan trọng. Neo4j được dựng lại từ tài liệu và PostgreSQL. Thay đổi thủ công trên đồ thị cần sao lưu riêng. Redis mới không giữ OTP cũ. Các migration 006, 007 và 008 chạy được nhiều lần trên schema hiện hành. Trước khi cập nhật, kiểm tra migration mới. Dừng bằng `docker compose stop`. Tránh `docker compose down -v` vì lệnh này xóa volume.
 
 ## Chẩn đoán
 

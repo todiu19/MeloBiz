@@ -59,7 +59,7 @@ docker compose ps -a
 
 Caddy là dịch vụ duy nhất mở cổng ra máy chủ. Bảy dịch vụ chạy thường xuyên gồm `gateway`, `frontend`, `backend`, `postgres`, `redis`, `neo4j` và `tagger`. Hai tác vụ sau hiển thị **Exited (0)** khi hoàn thành thành công.
 
-- `db-init` tạo schema PostgreSQL nếu cần và áp dụng các migration 006, 007. Compose tắt dữ liệu demo.
+- `db-init` tạo schema PostgreSQL nếu cần và áp dụng các migration 006, 007, 008. Compose tắt dữ liệu demo.
 - `sync-kg` đồng bộ kho tri thức vào Neo4j, database `melobiz`. Trang web có thể mở được trước khi đồng bộ xong.
 
 Đợi các dịch vụ sẵn sàng rồi chạy `node deploy/check.mjs`. Xem [cách đọc kết quả](#kiem-tra) nếu có lỗi.
@@ -83,11 +83,17 @@ Trong `backend/.env`, bỏ dấu `#` ở đầu các dòng cần dùng và thay 
 
 - **Google OAuth** dùng `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`. Đăng ký callback mặc định của Docker là `http://localhost:8080/api/v1/auth/google/callback`.
 - **OTP qua email** dùng `SMTP_URL` và `SMTP_FROM`. Redis lưu OTP tạm thời.
-- **Quản trị kho nhạc** dùng `CATALOG_ADMIN_EMAILS`, phân tách nhiều email bằng dấu phẩy. Đăng nhập bằng email đã xác minh rồi vào **Nhân viên → Thêm nhân viên** để cấp quyền.
+- **Quản trị kho nhạc** dùng `CATALOG_ADMIN_EMAILS`, phân tách nhiều email bằng dấu phẩy. Đăng nhập bằng email đã xác minh rồi vào **Phân quyền → Cấp quyền** để cấp quyền.
+
+### Danh sách phát cá nhân
+
+Đăng nhập rồi mở [Danh sách phát](http://localhost:8080/app?view=playlists). Chọn **Tạo danh sách**, đặt tên và đánh dấu nhiều bài hát. Nút **＋** bên cạnh bài hát cho phép chọn danh sách đích. Mở từng danh sách để phát, đổi tên, thêm, bỏ, sắp xếp bài hoặc xóa danh sách. Chỉ tài khoản tạo danh sách mới truy cập được qua ứng dụng. Danh sách do MeloBiz biên tập được quản lý riêng.
 
 ### Nhạc và ảnh bìa
 
-Để lưu trên Cloudflare R2, cấu hình đủ `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` và `R2_SECRET_ACCESS_KEY` cho bucket riêng tư. Khi cả bốn biến để trống, nhạc tải lên nằm trong volume `uploads` và ảnh bìa dùng URL. Bật R2 sau này không tự chuyển các tệp cũ.
+Để lưu trên Cloudflare R2, cấu hình đủ `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` và `R2_SECRET_ACCESS_KEY` cho bucket riêng tư. Khi cả bốn biến để trống, nhạc tải lên nằm trong volume `uploads` và ảnh bìa dùng URL. Khi khởi động với đủ cấu hình R2, backend [tự chuyển nhạc local đã đăng ký trong kho](backend/ADMIN.md) và giữ bản gốc. Đặt `R2_MIGRATE_LOCAL=false` trước khi khởi động để tắt bước này.
+
+Khi quản trị viên hoặc biên tập viên mở hay tải lại trang Admin, MeloBiz quét R2 để nhập nhạc mới dưới dạng bản nháp. Nút **Tải lại** trong **Kho nhạc** và **Đồng bộ từ R2** cũng quét một lần. Không có lịch quét nền.
 
 Vào **Kho nhạc → Thêm bài hát**, tải nhạc có quyền sử dụng, kiểm tra nhãn gợi ý và thông tin bản quyền rồi công khai. Xem [hướng dẫn quản trị](backend/ADMIN.md) để tạo playlist, phân quyền và khôi phục bài đã xoá.
 

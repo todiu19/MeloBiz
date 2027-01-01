@@ -453,12 +453,13 @@ CREATE INDEX youtube_channels_business_status
 
 CREATE TABLE IF NOT EXISTS catalog_staff (
   email TEXT PRIMARY KEY CHECK (email = lower(btrim(email))),
-  role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer')),
+  role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer','artist')),
   granted_by UUID REFERENCES app_users(id) ON DELETE SET NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE artists (
+  account_id UUID REFERENCES app_users(id) ON DELETE SET NULL,
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
@@ -467,6 +468,8 @@ CREATE TABLE artists (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE UNIQUE INDEX artist_account ON artists(account_id);
 
 CREATE TABLE genres (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -505,7 +508,23 @@ CREATE UNIQUE INDEX tracks_isrc_unique
 CREATE INDEX tracks_active_published
   ON tracks (is_active, published_at DESC);
 
+CREATE TABLE IF NOT EXISTS personal_playlists (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 120),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS personal_lists_owner ON personal_playlists(owner_id, created_at);
+CREATE TABLE IF NOT EXISTS personal_playlist_tracks (
+  playlist_id UUID NOT NULL REFERENCES personal_playlists(id) ON DELETE CASCADE,
+  track_id UUID NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL CHECK(position > 0),
+  PRIMARY KEY(playlist_id,track_id),
+  UNIQUE(playlist_id,position)
+);
+
 CREATE TABLE IF NOT EXISTS catalog_web_plays (
+  seconds_played BIGINT NOT NULL DEFAULT 0 CHECK(seconds_played>=0),
   track_id UUID NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
   day DATE NOT NULL DEFAULT current_date,
   plays INTEGER NOT NULL DEFAULT 0 CHECK (plays >= 0),
